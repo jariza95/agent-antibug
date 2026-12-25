@@ -1,0 +1,11 @@
+{
+  "en-022": { "blocked": true },
+  "es-041": { "blocked": true },
+  "fr-043": { "blocked": true },
+  "es-198": { "blocked": true },
+  "es-090": { "severity": "critical" },
+  "es-174": { "severity": "major" },
+  "en-150": { "severity": "minor" },
+  "en-160": { "severity": "minor" },
+  "es-131": { "layer": "unknown", "severity": "minor", "dup_group": "unknown-es-131" }
+}

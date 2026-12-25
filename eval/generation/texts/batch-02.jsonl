@@ -1,0 +1,105 @@
+{"id":"es-476","text":"¡Qué vergüenza! En el iPhone, Safari me dice que el certificado de su tienda está caducado y no abre la página. Menos mal que en la computadora del trabajo sí pude entrar, pero ¡arréglenlo ya!"}
+{"id":"en-182","text":"How to see it:\n1. Visit the shop at a busy time (during today\u0027s promotion).\n2. Open the home page, then any product.\n3. Add it to the cart and go to checkout.\nExpected: pages open within a couple of seconds.\nActual: every single page hangs for ages. After waiting at checkout for over a minute I had to abandon it, so I couldn\u0027t complete my order."}
+{"id":"es-537","text":"Estado observado en \u0027My orders\u0027: \u0027pending\u0027 en tres pedidos pagados, sin cambios desde hace 6 h; las peticiones devuelven 200. Arrancó tras el mantenimiento. Navegación y compra responden con normalidad."}
+{"id":"en-287","text":"It tells me there\u0027s not enough stock but I can clearly see some left, so I can\u0027t buy it."}
+{"id":"en-015","text":"Hello,\n\nI\u0027ve attached a screenshot from my iPhone. After I tapped Pay it span for a very long time and then showed this, so my order didn\u0027t go through.\n\nThank you,\nOlivia"}
+{"id":"es-307","text":"En la página de pago, al hacer clic en \u0027Pagar\u0027 (Safari, Mac) no pasa absolutamente nada: ni rueda de carga, ni error, ni pedido, así que no puedo comprar."}
+{"id":"en-233","text":"is ur shop down?? every page just gives 503 or cannot reach the server, cant do anythign"}
+{"id":"es-570","text":"Una clienta comenta que, al mirar la tienda desde el teléfono, las tarjetas de los productos se enciman y el botón \u0027Add to cart\u0027 queda oculto a medias. Dice que insistiendo logra agregar las cosas."}
+{"id":"es-205","text":"Navegador: Edge.\n1. Escribir la dirección de la tienda.\n2. Pulsar Enter.\nEsperado: que cargue la página de inicio.\nResultado: aviso de que el certificado del sitio ha expirado y la conexión se rechaza.\nNo puedo ver productos ni comprar nada."}
+{"id":"en-313","text":"Customer on Safari (Mac) says the payment screen seemed to freeze, so she clicked Pay a second time. Her bank now shows two charges for the one order. She can\u0027t find any way to cancel or refund the extra one herself and is waiting on us before she can do anything."}
+{"id":"en-171","text":"made my chrome window phone sized and the product cards pile up on each other, add to cart buttons half hiden. still clickable tho"}
+{"id":"es-302","text":"Un comprador nos indica, usando Safari en Mac, que añadió un Sticker Pack de $4.35 y el total del carrito mostraba $4.34. Luego el importe cobrado no coincidía con lo que había visto. Completó la compra y solo pide una explicación."}
+{"id":"en-144","text":"You TOOK my money and the order still says \u0027awaiting payment\u0027! I have the bank notification right here! I can log in and click around fine, but how is it unpaid when I\u0027ve paid?!"}
+{"id":"es-061","text":"El buscador va lento, paciencia hace falta."}
+{"id":"en-288","text":"Firefox on Linux. Static page renders, then every request (login, product list, checkout) fails and the UI prints \u0027Cannot reach the server\u0027. Console: \u0027NetworkError when attempting to fetch resource\u0027. Nothing in the shop can be used."}
+{"id":"en-093","text":"hi, it fails"}
+{"id":"es-422","text":"Desde Chrome en Windows, un cliente reporta una diferencia de un centavo: con un Sticker Pack ($4.35) el carrito indica $4.34 y el cargo no es igual al total mostrado. Pudo comprar sin inconvenientes."}
+{"id":"es-579","text":"volvio a pasar lo del otro dia, lo q les conte. desde el android. sin apuro"}
+{"id":"es-312","text":"Me sale un aviso de certificado caducado y no me atrevo ni puedo entrar."}
+{"id":"en-188","text":"I can\u0027t log in: it keeps saying \u0027Wrong email or password\u0027 even though I\u0027ve double-checked that my password is right."}
+{"id":"es-532","text":"GET de búsqueda con q=camiseta: 200 OK, pero tiempo de respuesta de 12 s (antes era de menos de 1 s, ha ido empeorando según se acumulan pedidos). El spinner \u0027Searching…\u0027 permanece todo ese tiempo. Los resultados son correctos."}
+{"id":"es-495","text":"oigan un amigo me dijo q tuvo un problema en su tienda, no se q fue. a mi me va normal"}
+{"id":"es-464","text":"Hola, ¿es un problema conocido? En Safari (Mac) algunas páginas fallan al azar con \u0027too many clients already\u0027 o se quedan sin responder al cargar datos. No he podido terminar mi pedido porque se cae a mitad."}
+{"id":"es-130","text":"El carrito muestra $4.34 por un Sticker Pack que cuesta $4.35, y lo que se cobra no coincide con ese total. La compra se puede hacer igual."}
+{"id":"es-475","text":"Quería comprar una cosa pero me dice que el producto no se encuentra."}
+{"id":"es-093","text":"Pasos (Chrome, Windows):\n1. Entrar al listado de productos.\n2. Hacer clic en la taza que aparece en la lista.\nEsperado: ver la ficha del producto con el botón para agregarlo.\nObtenido: \u0027Product not found\u0027 (404).\nNo la puedo comprar."}
+{"id":"es-614","text":"Me saca de la sesión a cada rato y así no llego a terminar la compra."}
+{"id":"es-588","text":"Cliente con Safari en Mac: al pagar, la pantalla se queda cargando mucho tiempo y termina en \u0027Payment provider did not respond (504)\u0027. Lo ha intentado varias veces y no consigue hacer su pedido."}
+{"id":"es-152","text":"Firefox/Linux: en el listado aparece la gorra, pero al abrirla la petición del producto devuelve 404 y se muestra \u0027Product not found\u0027. El resto de fichas que probé abren bien."}
+{"id":"es-297","text":"Hola:\n\nComparto lo ocurrido: un amigo y yo compramos a la vez la última unidad de un póster. A los dos nos confirmó el pedido, pero el mío se canceló después por falta de stock. No pasa nada, elegiré otro, aunque convendría que la tienda no aceptara ambos.\n\nSaludos,\nMartina"}
+{"id":"es-336","text":"pedidos pagados siguen en \u0027pending\u0027 hace hs, no se confirman. empezo dsp del mant. puedo seguir usando la tienda (edge)"}
+{"id":"es-150","text":"La búsqueda con \u0027%\u0027 como término devuelve 500 \u0027Internal server error\u0027. Ocurre igual con una cadena muy larga (unos 500 caracteres). Con términos normales responde 200. Se puede seguir usando la tienda evitando esos casos."}
+{"id":"fr-044","text":"On me redemande sans arrêt de me reconnecter, c\u0027est un peu pénible."}
+{"id":"es-400","text":"Los precios se ven rarísimos, pone NaN o algo así."}
+{"id":"es-215","text":"Hice un pedido y en el correo no me ha llegado nada. No es urgente."}
+{"id":"en-060","text":"I\u0027m confused, is my order cancelled or not? I\u0027m getting mixed messages."}
+{"id":"es-128","text":"Hola, ¿les ha pasado a otros? Recibí el correo diciendo que mi pedido quedó confirmado, pero al entrar a \u0027My orders\u0027 desde Safari en el iPhone figura como cancelado. No me impide usar la tienda, solo quiero saber cuál es el correcto."}
+{"id":"es-110","text":"Las cuentas no me cuadran por un céntimo y así no quiero ni puedo cerrar la compra."}
+{"id":"es-387","text":"La página se ve, pero cualquier acción devuelve \u0027Cannot reach the server\u0027 y no consigo ni entrar a mi cuenta ni comprar."}
+{"id":"es-092","text":"Cada vez que recargo la página o cierro la pestaña en Chrome (Windows) el carrito queda vacío, y no logro juntar mi pedido porque lo pierdo a cada rato."}
+{"id":"en-020","text":"Hi there,\n\nThis is what I get on my iPhone when I open one of the items from your product list (screenshot attached). Everything else opens, so I\u0027ve carried on shopping.\n\nBest,\nNathan"}
+{"id":"es-344","text":"Mis pedidos pagados llevan horas en estado \u0027pending\u0027 sin confirmarse desde el mantenimiento. Puedo seguir navegando sin problema."}
+{"id":"es-368","text":"Tras la actualización, al hacer un pedido sale un error de base de datos de que una columna no existe y no se completa la compra (Firefox en Linux)."}
+{"id":"es-409","text":"¡Imposible entrar con los datos del móvil! Safari en el iPhone dice que no se encuentra la dirección IP del servidor. En el wifi de mi vecino sí abre, pero yo no tengo ese wifi. ¡No puedo comprar nada!"}
+{"id":"es-113","text":"Safari en iOS. Secuencia: /cart → /checkout → botón atrás del navegador. Destino real: la página de inicio. Destino esperado: el carrito. Sin errores en consola, y el carrito conserva los productos."}
+{"id":"es-112","text":"Resulta que mi prima me mandó el anuncio de ustedes con la mochila en oferta, justo cuando yo iba en el bus peleándome con la señal. Entro desde el Chrome del celular y en la lista la mochila sale a otro precio, más caro, como el de antes. Con ese precio no me alcanza, así que no puedo comprarla como la anunciaron."}
+{"id":"en-308","text":"Can\u0027t get in at all, it says it can\u0027t reach the server."}
+{"id":"es-327","text":"1. Ir a \u0027Log in\u0027.\n2. Escribir mi correo y mi contraseña, verificada carácter por carácter.\n3. Pulsar el botón de acceso.\nEsperado: entrar a mi cuenta.\nActual: \u0027Wrong email or password\u0027.\nSin acceso no puedo finalizar mi pedido."}
+{"id":"en-315","text":"Pretty sure I didn\u0027t get my discount."}
+{"id":"es-454","text":"No me deja completar ningún pedido, sale un error rarísimo sobre una base de datos."}
+{"id":"es-142","text":"La página abre, pero toque lo que toque me dice que no puede conectar y no puedo hacer nada."}
+{"id":"en-070","text":"You cancelled my order saying it\u0027s out of stock, but I bought it! Now I don\u0027t have it."}
+{"id":"pt-023","text":"gente a confirmaçao do pedido mostra um valor mto maior q o do carrinho, parece q contou as quantidades em dobro. edge. o pedido saiu, só quero q conferam"}
+{"id":"en-075","text":"Chrome/Android. Checkout returns success and the order confirmation screen shows, but no confirmation email after 3 hours (spam checked, address correct). I need that email as proof of purchase to collect approval at work, so I\u0027m stuck."}
+{"id":"es-211","text":"Con Firefox en Linux:\n1. Navegar por el catálogo y abrir productos.\n2. Entrar en \u0027My orders\u0027.\n3. Intentar comprar.\nEsperado: que las páginas muestren los datos.\nResultado: fallan de forma aleatoria con \u0027too many clients already\u0027 o con tiempo de espera agotado. En el pago falló todas las veces y no pude completar la compra."}
+{"id":"pt-053","text":"iPhone, Safari: a loja abre uma página totalmente branca, sem nenhum texto ou botão. O carregamento termina (o documento responde 200), mas nada é desenhado. No computador, em outro navegador, funciona. Só tenho o telefone, então não consigo comprar."}
+{"id":"en-263","text":"In dark mode on Edge, some of the text on your shop is pale grey on white and hard to read, though I can manage."}
+{"id":"en-143","text":"That promo code from your email says invalid. Oh well."}
+{"id":"es-248","text":"1. Añadir cualquier producto al carrito.\n2. Ir al pago y rellenar la tarjeta.\n3. Pulsar Pagar.\nEsperado: pedido creado.\nResultado: error que menciona Redis \u0027OOM command not allowed\u0027. Ningún pedido nuevo sale adelante; no puedo comprar."}
+{"id":"en-027","text":"The coupon said OK but I don\u0027t think it actually took anything off."}
+{"id":"es-508","text":"Te cuento que estoy redecorando el cuarto, pinté una pared de verde (quedó regular) y andaba buscando un póster. En el buscador escribí el nombre con tilde y me dijo que no había nada; luego en mayúsculas, tampoco. Mi gato se subió al teclado y casi lo escribe mejor que yo. Al final lo encontré bajando por el catálogo, así que lo pedí, pero el buscador está raro."}
+{"id":"es-274","text":"Un cliente con Firefox en Linux escribió solamente: \u0027buenas, me falla\u0027. No agregó nada más."}
+{"id":"es-335","text":"1. Desde la última actualización, llenar el carrito.\n2. Ir a pagar y confirmar.\nEsperado: ver la confirmación del pedido.\nObtenido: un error de base de datos que dice que cierta columna no existe.\nSe repite siempre y no puedo hacer ningún pedido."}
+{"id":"pt-027","text":"Apareceu um erro aí e eu fechei sem ler! Agora não lembro o que dizia! Que raiva! Firefox no Linux, se ajudar. Continuo usando, mas é muito irritante!"}
+{"id":"fr-002","text":"Depuis la mise à jour, j\u0027ai vu passer un message d\u0027erreur bizarre en commandant. C\u0027est signalé."}
+{"id":"es-072","text":"El pago se queda colgado y luego dice que el proveedor no responde. No puedo comprar."}
+{"id":"es-192","text":"1. Abrir el listado de productos.\n2. Pasar de la primera página a la segunda y siguientes.\nEsperado: ver artículos distintos en cada página, todo el catálogo.\nOcurre: algunos se repiten y otros no aparecen en ninguna.\nLos que faltan los encuentro con el buscador, así que puedo comprar."}
+{"id":"es-423","text":"¡Dos cobros por un solo pedido! Se quedó pensando, volví a darle a \u0027Pagar\u0027 y ahora el banco me muestra el cargo duplicado, desde Chrome en el celu. El pedido está hecho, pero ¡devuélvanme la plata que sobra!"}
+{"id":"en-096","text":"On Chrome for Android a new order threw an error mentioning Redis \u0027OOM command not allowed\u0027; browsing still works and I\u0027ll try ordering again later."}
+{"id":"en-181","text":"Hello, could somebody please help me as soon as possible? It\u0027s really important to me. Is there anyone there?"}
+{"id":"es-484","text":"Algún precio no coincide con lo que anunciaron, creo."}
+{"id":"fr-008","text":"j\u0027ai tapé un code promo puis je l\u0027ai effacé, qd je clique payer ça met \u0027Error 500: Internal server error\u0027. chrome sur android, je peux pas commender"}
+{"id":"en-101","text":"Reproduction:\n1. Wait for a busy period, e.g. lunchtime on a sale day.\n2. Load the shop\u0027s home page.\n3. Search for an item and open it.\n4. Add to cart, then check out.\nExpected: each step responds quickly.\nActual: each page takes an age, and the checkout takes so long that I never manage to finish buying."}
+{"id":"es-201","text":"me salio un error y lo cerre sin mirar jaja, ni idea q decia. en el iphone. sigo mirando cosas"}
+{"id":"en-192","text":"A very unhappy customer rang to say our shop is \u0027rubbish\u0027 and \u0027never works like it should\u0027. I asked what went wrong and he wouldn\u0027t name anything specific."}
+{"id":"es-200","text":"¡Compré el último y horas después me lo CANCELAN por falta de stock! Resulta que otra persona lo compró a la vez. Uso Chrome en Android. Era el que quería y ahora ya no hay forma de conseguirlo. ¿Cómo venden algo dos veces?"}
+{"id":"en-064","text":"Several customers are phoning in, one of them on Edge: the shop won\u0027t open at all, each page shows a 502 or 503 error. None of them can place orders right now."}
+{"id":"en-111","text":"The pay button is dead. I can\u0027t order!"}
+{"id":"es-559","text":"Desde casa de mi prima abre, pero a mí me dice que ese sitio no existe y no puedo entrar."}
+{"id":"en-080","text":"I\u0027m locked out and the reset email isn\u0027t coming."}
+{"id":"en-201","text":"Search threw a server error at me and I can\u0027t find the thing I need."}
+{"id":"es-472","text":"El buscador se queda cargando tanto que me rindo, así no encuentro lo que quiero comprar."}
+{"id":"es-097","text":"El navegador dice que la conexión no es segura y no me deja pasar."}
+{"id":"es-293","text":"Me salió que no había stock de algo que sí aparecía disponible; he cogido otra cosa."}
+{"id":"es-444","text":"Cliente: escribió un cupón, lo borró dejando el campo vacío y al pulsar Pagar le salió \u0027Error 500: Internal server error\u0027. Tras recargar la página y no tocar el cupón pudo completar el pedido."}
+{"id":"en-175","text":"Logging in was weirdly picky about how I wrote my email. Got in eventually."}
+{"id":"es-047","text":"¿En serio? ¡El carrito me deja poner cantidades negativas y el total sale en negativo! Miren la captura. Es absurdo."}
+{"id":"en-183","text":"Nothing works, every page is just 502. I needed to order today."}
+{"id":"es-426","text":"Hola:\n\nNecesito que alguien me ayude lo antes posible, por favor. Les escribo desde mi iPhone. Quedo pendiente.\n\nGracias,\nTomás"}
+{"id":"es-536","text":"En Edge, tras escribir un cupón y borrarlo, al pulsar Pagar con el campo vacío aparece \u0027Error 500: Internal server error\u0027 y no puedo finalizar la compra."}
+{"id":"es-358","text":"Chrome/Windows. Introducir cupón, borrarlo, pulsar Pagar. Respuesta: POST checkout 500, en pantalla \u0027Error 500: Internal server error\u0027. El pedido no se crea; reintentado varias veces sin éxito."}
+{"id":"es-184","text":"Me han quitado el dinero pero mi pedido sigue como pendiente de pago, lo veo raro."}
+{"id":"en-086","text":"Customer on Firefox for Linux: she sees the notebook in the product list, but opening it gives \u0027Product not found\u0027 (404). That\u0027s the item she wants, so she can\u0027t buy it."}
+{"id":"es-198","text":"carga la pagina pero a veces q toco algo sale \u0027Cannot reach the server\u0027, hoy todo asi. bueno vuelvo mas tarde, no hay drama"}
+{"id":"en-240","text":"whole site down, every pg = \u0027cannot reach the server\u0027 / 502. ff on linux. cant order anythg"}
+{"id":"es-153","text":"Bueno, hoy estaba en la pausa del almuerzo, con la ensalada a medias, y me decidí por fin a pedir las tazas que mi compañera me viene recomendando hace semanas. Llené todo en la pantalla de pago, apreté \u0027Pagar\u0027... y nada. Ni ruedita, ni mensaje, ni pedido. Apreté cinco veces más por si era mi mouse. Se terminó el almuerzo y no pude comprar."}
+{"id":"es-031","text":"escribi un cupon, lo borre y al pagar sale esto (captura). no me deja comprarr"}
+{"id":"fr-001","text":"Aux heures de pointe, les confirmations de commande arrivent avec plusieurs heures de retard ; les commandes passent quand même."}
+{"id":"es-340","text":"Miren, yo compro mucho por internet, mi marido dice que demasiado, y el viernes en plena promo pedí una mochila mientras esperaba a que hirviera el arroz. La confirmación me llegó como a las cuatro horas, cuando ya estábamos viendo una película. La semana anterior a otra hora me había llegado al instante. Todo bien con el pedido, eh, solo que tarda muchísimo cuando hay mucha gente."}
+{"id":"es-545","text":"Una clienta con iPhone (Safari) cuenta que, si deja la tienda unos minutos, al ir a pagar le aparece \u0027Please log in again\u0027. Vuelve a iniciar sesión y completa la compra, pero le resulta molesto."}
+{"id":"pt-019","text":"Prezados,\n\nQuando pesquiso um produto na loja, o \u0027Searching…\u0027 fica girando por muitos segundos antes de mostrar os resultados, e isso vem piorando nos últimos meses. Hoje desisti várias vezes e não consegui comprar o que precisava.\n\nAtenciosamente,\nThiago"}
+{"id":"en-011","text":"typed coupon, removed it, hit pay -\u003e this (scrnshot). edge. cant buy the mug"}
+{"id":"en-153","text":"Internal server error when paying. Something to do with the coupon box maybe? I\u0027m stuck."}
+{"id":"fr-009","text":"Le site est un peu mou quand il y a du monde."}
+{"id":"en-061","text":"search w/ % or a v long query = internal server error. chrome android. normal searches fine so no biggie"}
