@@ -144,12 +144,20 @@ services:
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
-      # Keys of the providers referenced by litellm.config.yaml. Leave unused ones empty.
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # The models behind the three aliases. Vision defaults to the chat model, and both
+      # vision and embeddings default to the same key.
+      LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}
+      LLM_CHAT_API_KEY: ${LLM_API_KEY:-}
+      LLM_CHAT_API_BASE: ${LLM_API_BASE:-}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}}
+      LLM_VISION_API_KEY: ${LLM_VISION_API_KEY:-${LLM_API_KEY:-}}
+      LLM_VISION_API_BASE: ${LLM_VISION_API_BASE:-${LLM_API_BASE:-}}
+      LLM_EMBED_MODEL: ${LLM_EMBED_MODEL:-gemini/gemini-embedding-2}
+      LLM_EMBED_API_KEY: ${LLM_EMBED_API_KEY:-${LLM_API_KEY:-}}
+      LLM_EMBED_API_BASE: ${LLM_EMBED_API_BASE:-}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
     volumes:
-      - ./litellm.config.yaml:/app/config.yaml:ro
+      - ${LITELLM_CONFIG:-./litellm.config.yaml}:/app/config.yaml:ro
     healthcheck:
       test:
         - CMD

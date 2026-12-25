@@ -1,38 +1,37 @@
 # LiteLLM Proxy configuration for Antibug (R19.5).
 #
-# Antibug only knows three aliases. To change provider or model, edit each alias's
-# `litellm_params.model` (and its key); the rest of the system does not change.
-# Supported providers: https://docs.litellm.ai/docs/providers
+# Antibug only knows three aliases: antibug-chat, antibug-vision and antibug-embed. Which
+# model is behind each one is set in deploy/.env (LLM_*), so any provider that LiteLLM supports
+# works without touching this file: https://docs.litellm.ai/docs/providers
 #
-# Keys are read from the container environment (`os.environ/NAME`). They are never written here.
+# For a provider that needs other settings (for example Azure's api_version or AWS
+# credentials), copy this file, edit the copy and point LITELLM_CONFIG to it.
+#
+# Values are read from the container environment (`os.environ/NAME`). Keys are never written here.
 
 model_list:
   # Generative work: translation, structured extraction and fix agent.
   - model_name: antibug-chat
     litellm_params:
-      model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
-    # Example with Anthropic:
-    #   model: anthropic/claude-sonnet-4-5
-    #   api_key: os.environ/ANTHROPIC_API_KEY
+      model: os.environ/LLM_CHAT_MODEL
+      api_key: os.environ/LLM_CHAT_API_KEY
+      api_base: os.environ/LLM_CHAT_API_BASE
 
   # Screenshot description and OCR. Must accept images.
-  # To avoid sending images to an external provider (`images.allowExternalLlm: false`),
-  # point this alias to a local model, for example with Ollama on the host:
-  #   model: ollama_chat/llama3.2-vision
-  #   api_base: http://host.docker.internal:11434
   - model_name: antibug-vision
     litellm_params:
-      model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
+      model: os.environ/LLM_VISION_MODEL
+      api_key: os.environ/LLM_VISION_API_KEY
+      api_base: os.environ/LLM_VISION_API_BASE
 
-  # Embeddings for deduplication and the knowledge base.
-  # The dimension (1536 for text-embedding-3-small) must match EMBEDDING_DIM.
-  # Changing the embedding model requires `agent-antibug reindex`.
+  # Embeddings for deduplication and the knowledge base. The vectors must have EMBEDDING_DIM
+  # dimensions. Changing the embedding model requires `agent-antibug reindex`.
   - model_name: antibug-embed
     litellm_params:
-      model: openai/text-embedding-3-small
-      api_key: os.environ/OPENAI_API_KEY
+      model: os.environ/LLM_EMBED_MODEL
+      api_key: os.environ/LLM_EMBED_API_KEY
+      api_base: os.environ/LLM_EMBED_API_BASE
+      dimensions: os.environ/EMBEDDING_DIM
 
 litellm_settings:
   # Ignores parameters the chosen provider does not support, instead of failing.

@@ -2,7 +2,7 @@
 
 Script: [`scripts/spike.ts`](../scripts/spike.ts). References: `design.md` §6 (Decider format) and §13 (risks and plan B).
 
-**Overall status: the Decider side is verified against the real model; the LLM side is not.** The Strands SDK checks (a, b, c) ran against its real code and a fake Chat Completions server, not LiteLLM, because no API key was available. The Decider checks (d, e) ran on CPU with the real E2B model. No figure on this page is estimated unless it says so.
+**Overall status: verified against the real Decider and a real LLM.** The Strands SDK checks (a, b, c) ran through LiteLLM with `gemini/gemini-3.5-flash-lite`, and the Decider checks (d, e) ran on CPU with the real E2B model. No figure on this page is estimated unless it says so.
 
 ## 1. Environment where it ran
 
@@ -14,14 +14,14 @@ Script: [`scripts/spike.ts`](../scripts/spike.ts). References: `design.md` §6 (
 | `openai` / `zod` | 6.45.0 / 4.6.7 |
 | Docker | 29.2.1, Linux VM with 7.5 GiB and 8 CPUs, no GPU |
 | Decider | `strands-decider` 0.5.0, PyTorch 2.16.0+cpu, `strands-decider-E2B-gemma4-v2-2611`, `--device cpu --dtype bfloat16` |
-| LiteLLM, API keys | not available |
+| LLM | LiteLLM (`main-stable`) with `gemini/gemini-3.5-flash-lite` and `gemini/gemini-embedding-2` |
 
 ## 2. Summary by step
 
 | Step | What was tested | Result | With what |
 |---|---|---|---|
-| (a) | `OpenAIModel` with `baseURL` | **Verified only with stub** | Fake local server (not LiteLLM) |
-| (b) | Structured output with Zod | **Verified only with stub** | Fake local server (not an LLM) |
+| (a) | `OpenAIModel` with `baseURL` | **Verified** | Stub, then LiteLLM |
+| (b) | Structured output with Zod | **Verified** | Stub, then LiteLLM |
 | (c) | 2-node `Graph`, one node deterministic, with `invocationState` | **Verified** (deterministic nodes, no network) and **verified with stub** (deterministic to `Agent`) | No network / stub |
 | (d) | Decider HTTP format (`choice`, `noul`, `score`, with and without `images`) | **Verified** | Real Decider |
 | (e) | Time with 1 and 6 questions, and RAM, on CPU with E2B | **Measured** | Real Decider |
@@ -36,13 +36,13 @@ Output of `corepack pnpm tsx scripts/spike.ts --stub --steps a,b,c`: all three s
 - With `new OpenAIModel({ api: 'chat', modelId, apiKey, clientConfig: { baseURL } })` the request arrives as `POST /v1/chat/completions`, with `Authorization: Bearer <key>` and the configured `model`.
 - `baseURL` goes inside `clientConfig`, not as a top-level option (confirmed in `OpenAIModelOptions`).
 - `api: 'chat'` must be passed. The SDK default is the Responses API, which LiteLLM may not expose the same way for every provider.
-- **Not verified:** that LiteLLM accepts those requests and that the `antibug-chat` alias responds.
+- **Verified with LiteLLM:** a text reply came back through the `antibug-chat` alias.
 
 **(b) Structured output with Zod.**
 - `new Agent({ structuredOutputSchema: ExtractionSchema })` sends the schema as a tool (`strands_structured_output`) with its JSON Schema (correct `required` fields). `result.structuredOutput` returns the validated object, which the script validates again with `ExtractionSchema.safeParse`.
 - `result.structuredOutput` is typed generically, so it is worth passing it through the Zod schema again to get the inferred type.
 - **Important finding for Task 6.3:** if the model returns off-schema data and no limits are set, the SDK **retries forever**. The stub received between 195 and 226 calls in 1.5 s until cancellation. With `limits: { structuredOutputAttempts: N, turns: M }` in `invoke()`, the call ends with `stopReason: 'limitStructuredOutputAttempts'` and `structuredOutput === undefined`, without throwing. That is how the `extraction_failed` flag is implemented. This does not contradict the design, but Task 6.3 must set those limits (the SDK documentation for `InvokeLimits` says so explicitly).
-- **Not verified:** that the model behind `antibug-chat` calls the structured output tool correctly through LiteLLM (depends on the provider and on `drop_params`).
+- **Verified with LiteLLM:** the model called the structured output tool, and fields that the report does not mention came back as `null`.
 
 **(c) `Graph` with a deterministic node and `invocationState`.**
 - The SDK has no "function" node. A deterministic node is written as a subclass of `Node` (exported from `@strands-agents/sdk/multiagent`, not from the root) with `async *handle(input, state, options)`. It returns `{ content: [new TextBlock(...)] }`.
@@ -119,10 +119,17 @@ With a Decider on another machine, set `DECIDER_URL` and `DECIDER_DEVICE=cuda`. 
 
 ## 4. Plan B of `design.md` §13
 
-- **Risk 1 (SDK parity).** No gap was found that forces applying plan B: `OpenAIModel` with `baseURL`, structured output and `Graph` with a deterministic node work in 1.29.0. It still has to be repeated against a real LiteLLM.
+- **Risk 1 (SDK parity).** Closed: `OpenAIModel` with `baseURL`, structured output and `Graph` with a deterministic node work in 1.29.0 against LiteLLM.
 - **Risk 2 (Decider HTTP format).** Closed: verified in (d).
 - **Risk 3 (CPU performance).** Confirmed. CPU works for development; production needs a GPU.
 
-## 5. Still pending
+## 5. Model checks through LiteLLM (2026-12-25)
 
-Run (a) and (b) against LiteLLM with a real API key. If the model does not call the structured output tool, apply plan B of `design.md` §13.
+With the three aliases on Gemini, using synthetic data:
+
+| Capability | Result | Time (one call) |
+|---|---|---|
+| Text (translation) | correct | 4.6 s |
+| Image (quote the error in a demo-shop screenshot) | correct | 1.4 s |
+| Embeddings | 1536 dimensions | 0.5 s |
+| Forced tool call | valid arguments | 4.2 s |

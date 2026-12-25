@@ -51,7 +51,7 @@ The Decider client was tested against the real model on a CPU. Nothing has been 
 - Node.js 20.19 or later (see `.nvmrc`).
 - pnpm 10. Enable it with `corepack enable`; the exact version is in the `packageManager` field.
 - Docker and Docker Compose, for the full deployment.
-- An API key from an LLM provider with text, image and embedding models. The included configuration uses OpenAI.
+- A language model with text, image and embedding support, from any provider or a local server. See [Choose your model](#choose-your-model).
 - For a local Decider: about 10 GB of disk and, as measured on an 8-core CPU, 15 to 40 seconds per report. Real traffic needs a GPU, which can be on another machine.
 
 ## Getting started
@@ -103,6 +103,18 @@ pnpm agent-antibug classify "Checkout returns 500" --profile examples/demo-shop/
 
 It prints the likely layer and service with their probabilities, plus severity, frustration and whether the report is complete and blocking. Add `--image screenshot.png` to include a screenshot. Set `DECIDER_URL` to use a Decider elsewhere.
 
+## Choose your model
+
+Antibug talks to models only through [LiteLLM](https://docs.litellm.ai/docs/providers), so you can use any provider it supports, a local server such as Ollama, or any OpenAI-compatible endpoint. Set it in `deploy/.env`:
+
+```bash
+LLM_API_KEY=your-key
+LLM_CHAT_MODEL=openai/gpt-4o-mini
+LLM_EMBED_MODEL=openai/text-embedding-3-small
+```
+
+The default is Google Gemini, which has a free tier for development with synthetic data. [`deploy/.env.example`](deploy/.env.example) shows other providers, local models and how to use a different one for vision or embeddings.
+
 ## Deployment with Docker Compose
 
 > Starting the containers has not been tested yet; CI only validates the configuration.
@@ -114,7 +126,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 Put the approved `system-profile.yaml` in `deploy/profile/`. Until then `/health` responds 503 with `profile: not_approved`.
 
-Each secret is explained in [`deploy/.env.example`](deploy/.env.example). Change providers and models in [`deploy/litellm.config.yaml`](deploy/litellm.config.yaml). Only the API publishes a port (8080).
+Each secret is explained in [`deploy/.env.example`](deploy/.env.example). For providers that need extra settings, copy [`deploy/litellm.config.yaml`](deploy/litellm.config.yaml), edit it and set `LITELLM_CONFIG`. Only the API publishes a port (8080).
 
 ## Example and evaluation
 
