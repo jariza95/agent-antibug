@@ -1,0 +1,8 @@
+*                           @demo/platform
+/apps/web/                  @demo/frontend
+/apps/api/src/checkout/     @demo/payments
+/apps/api/src/catalog/      @demo/catalog
+/apps/api/src/auth/         @demo/identity
+/apps/worker/               @demo/payments
+/db/migrations/             @demo/platform
+/deploy/                    @demo/platform

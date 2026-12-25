@@ -1,0 +1,137 @@
+# yaml-language-server: $schema=../../docs/system-profile.schema.json
+# demo-shop profile (design.md §5.1). `agent-antibug profile approve` will fill in `approved`.
+version: 1
+project:
+  name: demo-shop
+  description: Example e-commerce with a web storefront, REST API, Postgres and a background worker.
+  dashboardUrl: http://localhost:8080
+approved: null
+
+services:
+  - id: storefront-web
+    name: Storefront (web)
+    description: React SPA. Product listing, cart UI, checkout form, login page.
+    layer: frontend
+    criticality: 4
+    dependsOn: [catalog-api, checkout-api, auth-api]
+    owners: ["@demo/frontend"]
+    repo: { fullName: demo/demo-shop, paths: [apps/web/], defaultBranch: main }
+    sentry: { project: demo-web }
+    aiFix:
+      enabled: true
+      image: node:20-bookworm-slim
+      setupCommand: pnpm install --frozen-lockfile
+      testCommand: pnpm --filter web test
+
+  - id: checkout-api
+    name: Checkout API
+    description: "POST /orders, POST /payments. Creates orders and charges cards through the payment provider."
+    layer: backend
+    criticality: 5
+    dependsOn: [orders-db, payment-provider, order-worker]
+    owners: ["@demo/payments"]
+    repo: { fullName: demo/demo-shop, paths: [apps/api/src/checkout/], defaultBranch: main }
+    sentry: { project: demo-api, tags: { module: checkout } }
+    aiFix:
+      enabled: true
+      image: node:20-bookworm-slim
+      setupCommand: pnpm install --frozen-lockfile
+      testCommand: pnpm --filter api test -- checkout
+
+  - id: catalog-api
+    name: Catalog API
+    description: "GET /products, GET /products/:id, search."
+    layer: backend
+    criticality: 3
+    dependsOn: [orders-db]
+    owners: ["@demo/catalog"]
+    repo: { fullName: demo/demo-shop, paths: [apps/api/src/catalog/], defaultBranch: main }
+    sentry: { project: demo-api, tags: { module: catalog } }
+    aiFix:
+      enabled: true
+      image: node:20-bookworm-slim
+      setupCommand: pnpm install --frozen-lockfile
+      testCommand: pnpm --filter api test -- catalog
+
+  - id: auth-api
+    name: Auth API
+    description: "POST /login, POST /signup, sessions and password reset."
+    layer: backend
+    criticality: 5
+    dependsOn: [orders-db]
+    owners: ["@demo/identity"]
+    repo: { fullName: demo/demo-shop, paths: [apps/api/src/auth/], defaultBranch: main }
+    aiFix: { enabled: false } # the team does not want automatic fixes in auth
+
+  - id: order-worker
+    name: Order worker
+    description: "Background jobs: order confirmation emails, stock reservation."
+    layer: backend
+    criticality: 3
+    dependsOn: [orders-db, queue]
+    owners: ["@demo/payments"]
+    repo: { fullName: demo/demo-shop, paths: [apps/worker/], defaultBranch: main }
+    aiFix:
+      enabled: true
+      image: node:20-bookworm-slim
+      setupCommand: pnpm install --frozen-lockfile
+      testCommand: pnpm --filter worker test
+
+  - id: orders-db
+    name: Postgres
+    description: Main relational database (orders, products, users).
+    layer: database
+    criticality: 5
+    owners: ["@demo/platform"]
+    repo: { fullName: demo/demo-shop, paths: [db/migrations/], defaultBranch: main }
+    aiFix: { enabled: false }
+
+  - id: queue
+    name: Redis queue
+    description: Job queue used by the order worker.
+    layer: infrastructure
+    criticality: 3
+    owners: ["@demo/platform"]
+    repo: { fullName: demo/demo-shop, paths: [deploy/], defaultBranch: main }
+    aiFix: { enabled: false }
+
+  - id: payment-provider
+    name: Payment provider (external)
+    description: Third-party card processor called by the checkout API.
+    layer: infrastructure
+    criticality: 5
+    owners: ["@demo/payments"]
+    repo: { fullName: demo/demo-shop, paths: [], defaultBranch: main }
+    aiFix: { enabled: false }
+
+criticalFlows:
+  - { id: purchase, name: Purchase, criticality: 5, services: [storefront-web, catalog-api, checkout-api, payment-provider, orders-db] }
+  - { id: login, name: Login, criticality: 4, services: [storefront-web, auth-api, orders-db] }
+  - { id: browse, name: Browse catalog, criticality: 3, services: [storefront-web, catalog-api] }
+
+thresholds:
+  complete: 0.6
+  aiFixConfidence: 0.85
+  dedup: 0.8
+  knownIssue: 0.85
+  reviewQueue: 0.7
+
+urgency:
+  weights: { severity: 25, criticality: 25, propagation: 20, reports: 10, blocked: 10, errorRate: 10, frustration: 5, workaround: 10 }
+  caps: { propagation: 20, reports: 50 }
+  cutoffs: { P0: 75, P1: 55, P2: 35, P3: 20 } # P4 below 20
+  unknownServiceCriticality: 3
+
+routing:
+  extraRules: []
+  pageChannel: { kind: slack, workspaceId: T000, channelId: C-oncall }
+
+images: { maxBytes: 10485760, maxCount: 5, maxDimension: 2048, allowExternalLlm: true, sendToDecider: true }
+followUp: { maxRounds: 2, timeoutHours: 24 }
+dedup: { windowHours: 72, minSimilarity: 0.80, maxCandidates: 5 }
+kb: { minSimilarity: 0.82 }
+observability: { windowMinutes: 60 }
+aiFix: { maxFiles: 5, maxTokens: 200000, maxMinutes: 15, cpus: 2, memoryMb: 4096 }
+privacy: { translateAfterPii: true }
+decider: { input: translated } # translated | original
+retention: { days: 180 }

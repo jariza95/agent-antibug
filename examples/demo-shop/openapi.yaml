@@ -1,0 +1,143 @@
+openapi: 3.0.3
+info:
+  title: demo-shop API
+  version: 0.1.0
+servers:
+  - url: http://localhost:3000
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: API and database status
+      responses:
+        "200": { description: OK }
+  /signup:
+    post:
+      tags: [auth]
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201": { description: Account created, with a session token }
+        "400": { description: Invalid data }
+        "409": { description: Email already registered }
+  /login:
+    post:
+      tags: [auth]
+      summary: Log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Session token }
+        "401": { description: Wrong email or password }
+  /me:
+    get:
+      tags: [auth]
+      summary: Session user
+      security: [{ session: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Invalid or expired session }
+  /password-reset:
+    post:
+      tags: [auth]
+      summary: Request a password reset (simulated email)
+      responses:
+        "202": { description: Accepted }
+  /products:
+    get:
+      tags: [catalog]
+      summary: List and search products
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200": { description: Product list }
+  /products/{id}:
+    get:
+      tags: [catalog]
+      summary: Product details
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: OK }
+        "404": { description: Not found }
+  /orders:
+    get:
+      tags: [checkout]
+      summary: The user's orders
+      security: [{ session: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Invalid session }
+    post:
+      tags: [checkout]
+      summary: Create an order
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: integer }
+                      quantity: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "201": { description: Order created }
+        "400": { description: Empty cart or invalid quantity }
+        "404": { description: Product not found }
+        "409": { description: Not enough stock }
+  /payments:
+    post:
+      tags: [checkout]
+      summary: Charge an order
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, cardNumber]
+              properties:
+                orderId: { type: integer }
+                cardNumber: { type: string }
+                coupon: { type: string }
+      responses:
+        "201": { description: Charged }
+        "400": { description: Invalid data or coupon }
+        "402": { description: Card declined }
+        "404": { description: Order not found }
+        "409": { description: Order already paid }
+        "504": { description: The payment provider did not respond }
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
