@@ -1,0 +1,19 @@
+{
+    "name":  "@antibug/api",
+    "version":  "0.0.0",
+    "private":  true,
+    "description":  "Fastify server: webhooks, REST and dashboard",
+    "type":  "module",
+    "exports":  {
+                    ".":  "./src/index.ts"
+                },
+    "scripts":  {
+                    "typecheck":  "tsc --noEmit -p tsconfig.json",
+                    "dev":  "tsx watch src/main.ts",
+                    "start":  "tsx src/main.ts"
+                },
+    "dependencies":  {
+                         "@antibug/core":  "workspace:*",
+                         "fastify":  "^5.6.0"
+                     }
+}

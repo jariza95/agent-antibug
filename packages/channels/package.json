@@ -1,0 +1,13 @@
+{
+    "name":  "@antibug/channels",
+    "version":  "0.0.0",
+    "private":  true,
+    "description":  "Channel adapters: slack, email, discord",
+    "type":  "module",
+    "exports":  {
+                    ".":  "./src/index.ts"
+                },
+    "scripts":  {
+                    "typecheck":  "tsc --noEmit -p tsconfig.json"
+                }
+}

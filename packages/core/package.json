@@ -1,0 +1,19 @@
+{
+    "name": "@antibug/core",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Zod models, interfaces, profile, urgency and routing (pure, no I/O)",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    },
+    "dependencies": {
+        "graphology": "^0.26.0",
+        "graphology-types": "^0.24.8",
+        "yaml": "^2.9.1",
+        "zod": "^4.6.7"
+    }
+}
