@@ -1,0 +1,43 @@
+# LiteLLM Proxy configuration for Antibug (R19.5).
+#
+# Antibug only knows three aliases. To change provider or model, edit each alias's
+# `litellm_params.model` (and its key); the rest of the system does not change.
+# Supported providers: https://docs.litellm.ai/docs/providers
+#
+# Keys are read from the container environment (`os.environ/NAME`). They are never written here.
+
+model_list:
+  # Generative work: translation, structured extraction and fix agent.
+  - model_name: antibug-chat
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+    # Example with Anthropic:
+    #   model: anthropic/claude-sonnet-4-5
+    #   api_key: os.environ/ANTHROPIC_API_KEY
+
+  # Screenshot description and OCR. Must accept images.
+  # To avoid sending images to an external provider (`images.allowExternalLlm: false`),
+  # point this alias to a local model, for example with Ollama on the host:
+  #   model: ollama_chat/llama3.2-vision
+  #   api_base: http://host.docker.internal:11434
+  - model_name: antibug-vision
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  # Embeddings for deduplication and the knowledge base.
+  # The dimension (1536 for text-embedding-3-small) must match EMBEDDING_DIM.
+  # Changing the embedding model requires `agent-antibug reindex`.
+  - model_name: antibug-embed
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+
+litellm_settings:
+  # Ignores parameters the chosen provider does not support, instead of failing.
+  drop_params: true
+
+general_settings:
+  # Key Antibug must present (Authorization: Bearer ...). Comes from LITELLM_MASTER_KEY.
+  master_key: os.environ/LITELLM_MASTER_KEY

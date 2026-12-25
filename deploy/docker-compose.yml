@@ -1,0 +1,274 @@
+# Antibug: deployment with Docker Compose (design §2.4).
+#
+# Usage (from the repository root):
+#   cp deploy/.env.example deploy/.env      # and fill in the secrets (or `agent-antibug init`)
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Decider profiles (mutually exclusive, chosen with COMPOSE_PROFILES in deploy/.env):
+#   cpu  (default)  decider on CPU, E2B model.
+#   gpu             decider on an NVIDIA GPU (requires NVIDIA Container Toolkit).
+#   (empty)         no local decider: set DECIDER_URL to a Decider on another machine.
+#
+# Networks:
+#   public    the only network with a port published on the host (8080, `api` only).
+#   internal  `internal: true`: no published ports and no internet access.
+#             postgres, redis, minio, litellm and the decider live here (R18.3). The Decider has
+#             no authentication, so it is never published.
+#   egress    outbound internet only (no ports). Used by `litellm` (LLM provider APIs)
+#             and the `decider` (downloading weights from Hugging Face).
+#
+# Secrets come from the environment (deploy/.env, ignored by git) and have no default value:
+# if one is missing, `docker compose` fails naming the variable, never its value.
+
+name: antibug
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    image: antibug/api:${ANTIBUG_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8080}:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://antibug:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/antibug
+      REDIS_URL: redis://:${REDIS_PASSWORD:?define REDIS_PASSWORD}@redis:6379
+      MINIO_URL: http://minio:9000
+      MINIO_BUCKET: antibug-attachments
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-antibug}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?define MINIO_ROOT_PASSWORD}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_API_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
+      DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
+      DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
+      DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      ANTIBUG_DATA_KEY: ${ANTIBUG_DATA_KEY:?define ANTIBUG_DATA_KEY}
+    healthcheck:
+      # Liveness: it is enough that the process responds (/health returns 503 if a dependency is down).
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health').then(() => process.exit(0), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      litellm:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - public
+      - internal
+      - egress # outbound webhooks and the Slack, GitHub, Sentry... APIs
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: antibug
+      POSTGRES_DB: antibug
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U antibug -d antibug"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    # The password is read from the container environment and does not appear in the process arguments.
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?define REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?define REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
+  minio:
+    # minio/minio no longer exists on Docker Hub (the community edition was archived). The default
+    # is Silo, a compatible fork maintained by PGSTY. It can be changed with MINIO_IMAGE.
+    image: ${MINIO_IMAGE:-pgsty/silo:RELEASE.2026-12-16T00-00-00Z}
+    restart: unless-stopped
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-antibug}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?define MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-data:/data
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-stable}
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
+      # Keys of the providers referenced by litellm.config.yaml. Leave unused ones empty.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ./litellm.config.yaml:/app/config.yaml:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+      - egress # needs outbound internet to call the LLM providers
+
+  # Decider on CPU (default profile). The `cpu` profile is enabled with COMPOSE_PROFILES=cpu.
+  decider:
+    profiles: ["cpu"]
+    build:
+      context: ..
+      dockerfile: deploy/decider.Dockerfile
+      args:
+        DECIDER_REQUIREMENT: strands-decider
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+    image: antibug/decider:${ANTIBUG_TAG:-latest}-cpu
+    restart: unless-stopped
+    command:
+      - strands-decider
+      - serve
+      - ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --device
+      - cpu
+    environment:
+      DECIDER_DEVICE: cpu
+    volumes:
+      - decider-models:/home/decider/.cache/huggingface
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 600s # first run: model download (~10 GB) and load
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      internal:
+        aliases:
+          - decider
+      egress: {} # only to download the weights from Hugging Face
+
+  # Decider on an NVIDIA GPU. Enabled with COMPOSE_PROFILES=gpu (instead of `cpu`).
+  # It shares the `decider` network alias, so `DECIDER_URL` does not change.
+  decider-gpu:
+    profiles: ["gpu"]
+    build:
+      context: ..
+      dockerfile: deploy/decider.Dockerfile
+      args:
+        DECIDER_REQUIREMENT: strands-decider[cuda]
+        TORCH_INDEX_URL: ""
+    image: antibug/decider:${ANTIBUG_TAG:-latest}-gpu
+    restart: unless-stopped
+    command:
+      - strands-decider
+      - serve
+      - ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --device
+      - cuda
+    environment:
+      DECIDER_DEVICE: cuda
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - decider-models:/home/decider/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      internal:
+        aliases:
+          - decider
+      egress: {}
+
+networks:
+  public: {}
+  internal:
+    internal: true # no published ports and no internet access
+  egress: {}
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  decider-models:
