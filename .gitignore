@@ -13,5 +13,6 @@ coverage/
 
 # Working files of the dataset review (regenerated)
 eval/generation/review-translations.json
+deploy/profile/
 eval/review.csv
 eval/review-images.html

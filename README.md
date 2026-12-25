@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile validation, the API's `/health`, the demo shop and the evaluation dataset work. Report triage is not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, the demo shop and the evaluation dataset work. Report triage is not implemented yet.
 
 ## How it will work
 
@@ -36,7 +36,7 @@ flowchart LR
 | Monorepo, CI, Docker Compose and `/health` | Done |
 | Demo shop and evaluation dataset | Done; human review of the labels is pending |
 | System profile and `agent-antibug profile` commands | Done |
-| Generating the profile from a repository | Pending |
+| Generating the profile from a repository and approving it | Done |
 | Classification, text and image processing, evaluation and urgency | Pending |
 | Persistence, report API and worker | Pending |
 | Slack, email, Discord and GitHub Issues | Pending |
@@ -80,6 +80,17 @@ pnpm agent-antibug profile show examples/demo-shop/system-profile.yaml
 
 Without a file argument, the commands use `system-profile.yaml` from the current folder. For editor autocompletion, use [`docs/system-profile.schema.json`](docs/system-profile.schema.json).
 
+### Generate it from your repository
+
+```bash
+pnpm agent-antibug onboard ../my-repo                                   # writes system-profile.draft.yaml
+pnpm agent-antibug profile approve system-profile.draft.yaml --by you   # writes system-profile.yaml
+```
+
+`onboard` reads Docker Compose files, Kubernetes manifests, `package.json`, Python, Go and Maven manifests, OpenAPI specs, database migrations and `CODEOWNERS`. It only reads files inside the folder you give it and runs nothing from it. Every value in the draft says where it came from and how reliable it is.
+
+Treat the draft as a starting point. Criticality is always yours to decide, one process is one service (split it if your modules need separate owners), external providers are not detected, and automatic fixes start disabled. Approval fails until every required field is filled in, and editing the file afterwards requires approving it again.
+
 ## Deployment with Docker Compose
 
 > Starting the containers has not been tested yet; CI only validates the configuration.
@@ -88,6 +99,8 @@ Without a file argument, the commands use `system-profile.yaml` from the current
 cp deploy/.env.example deploy/.env    # fill in the secrets and the LLM key
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
+
+Put the approved `system-profile.yaml` in `deploy/profile/`. Until then `/health` responds 503 with `profile: not_approved`.
 
 Each secret is explained in [`deploy/.env.example`](deploy/.env.example). Change providers and models in [`deploy/litellm.config.yaml`](deploy/litellm.config.yaml). Only the API publishes a port (8080).
 
@@ -118,7 +131,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `api` and `cli` have code. The other packages are empty for now.
+`core`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

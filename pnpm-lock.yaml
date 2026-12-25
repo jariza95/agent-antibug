@@ -55,6 +55,9 @@ importers:
       '@antibug/core':
         specifier: workspace:*
         version: link:../core
+      '@antibug/onboarding':
+        specifier: workspace:*
+        version: link:../onboarding
       commander:
         specifier: ^14.0.0
         version: 14.0.3
@@ -84,11 +87,22 @@ importers:
 
   packages/integrations: {}
 
-  packages/onboarding: {}
+  packages/onboarding:
+    dependencies:
+      '@antibug/core':
+        specifier: workspace:*
+        version: link:../core
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/pipeline: {}
 
-  packages/worker: {}
+  packages/worker:
+    dependencies:
+      '@antibug/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

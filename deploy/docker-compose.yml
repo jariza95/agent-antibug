@@ -31,10 +31,15 @@ services:
     restart: unless-stopped
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      # A folder, not a file, so that starting without a profile does not fail.
+      - ${ANTIBUG_PROFILE_DIR:-./profile}:/app/profile:ro
     environment:
       NODE_ENV: production
       PORT: "8080"
       HOST: 0.0.0.0
+      # /health stays unhealthy until this file exists and is approved.
+      ANTIBUG_PROFILE: /app/profile/system-profile.yaml
       DATABASE_URL: postgres://antibug:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/antibug
       REDIS_URL: redis://:${REDIS_PASSWORD:?define REDIS_PASSWORD}@redis:6379
       MINIO_URL: http://minio:9000

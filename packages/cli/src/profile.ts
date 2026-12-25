@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import { describeProfile, parseProfile, type SystemProfile } from "@antibug/core";
+import { formatErrors, resolveFile } from "./files";
+import { addApproveCommand } from "./onboard";
 import type { CliIo } from "./program";
 
 const DEFAULT_FILE = "system-profile.yaml";
@@ -9,16 +11,14 @@ const DEFAULT_FILE = "system-profile.yaml";
 function load(command: Command, file: string): SystemProfile {
   let source: string;
   try {
-    source = readFileSync(file, "utf8");
+    source = readFileSync(resolveFile(file), "utf8");
   } catch (error) {
     const reason = (error as NodeJS.ErrnoException).code === "ENOENT" ? "it does not exist" : (error as Error).message;
     return command.error(`Could not read ${file}: ${reason}`);
   }
   const result = parseProfile(source);
   if (result.ok) return result.profile;
-  const lines = result.errors.map((e) => `${file}:${e.line}:${e.column}  ${e.path ? `${e.path}: ` : ""}${e.message}`);
-  const count = result.errors.length === 1 ? "1 error" : `${result.errors.length} errors`;
-  return command.error(`${lines.join("\n")}\n${count} in the profile`);
+  return command.error(formatErrors(file, result.errors));
 }
 
 export function addProfileCommands(program: Command, io: CliIo): void {
@@ -41,4 +41,6 @@ export function addProfileCommands(program: Command, io: CliIo): void {
     .action((file: string, _options: unknown, command: Command) => {
       io.out(describeProfile(load(command, file)));
     });
+
+  addApproveCommand(profile, io);
 }

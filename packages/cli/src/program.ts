@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { APP_NAME, VERSION } from "@antibug/core";
+import { addOnboardCommand } from "./onboard";
 import { addProfileCommands } from "./profile";
 
 export interface CliIo {
@@ -32,7 +33,8 @@ export function buildProgram(io: CliIo = defaultIo): Command {
     });
 
   addProfileCommands(program, io);
+  addOnboardCommand(program, io);
 
-  // `onboard`, `triage`, etc. are added in later tasks.
+  // `classify`, `triage`, etc. are added in later tasks.
   return program;
 }

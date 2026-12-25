@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import { APP_NAME, VERSION } from "@antibug/core";
+import { APP_NAME, VERSION, type ApprovalCheck } from "@antibug/core";
 import { DEFAULT_HEALTH_TIMEOUT_MS, runHealthChecks, type HealthChecker } from "./health";
 
 export interface BuildServerOptions {
@@ -8,6 +8,8 @@ export interface BuildServerOptions {
   healthCheckers?: readonly HealthChecker[];
   /** Timeout per check, in ms. */
   healthTimeoutMs?: number;
+  /** When given, `/health` responds 503 unless the profile is approved (R13.6). */
+  profileStatus?: () => ApprovalCheck;
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
@@ -17,8 +19,14 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   app.get("/health", async (_req, reply) => {
     const report = await runHealthChecks(checkers, timeoutMs);
-    if (report.status !== "ok") void reply.code(503);
-    return { ...report, service: APP_NAME, version: VERSION };
+    const approval = options.profileStatus?.();
+    const profile = approval && {
+      profile: approval.status,
+      ...(approval.status === "not_approved" ? { profileReason: approval.reason } : {}),
+    };
+    const status = approval?.status === "not_approved" ? "down" : report.status;
+    if (status !== "ok") void reply.code(503);
+    return { ...report, ...profile, status, service: APP_NAME, version: VERSION };
   });
 
   return app;
