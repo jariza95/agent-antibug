@@ -178,7 +178,8 @@ services:
     image: antibug/decider:${ANTIBUG_TAG:-latest}-cpu
     restart: unless-stopped
     command:
-      - strands-decider
+      - python
+      - /opt/antibug/serve_cpu.py # strands-decider with faster bfloat16 attention
       - serve
       - ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
       - --host
@@ -187,6 +188,11 @@ services:
       - "8000"
       - --device
       - cpu
+      # The default on CPU is float32, which needs about twice the memory of the 10 GB of weights.
+      - --dtype
+      - ${DECIDER_DTYPE:-bfloat16}
+      # The warm-up includes an image and can take many minutes on a CPU.
+      - --no-warmup
     environment:
       DECIDER_DEVICE: cpu
     volumes:

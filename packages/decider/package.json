@@ -1,13 +1,17 @@
 {
-    "name":  "@antibug/decider",
-    "version":  "0.0.0",
-    "private":  true,
-    "description":  "DecisionEngine: HttpDeciderEngine, FakeDecisionEngine, QuestionBuilder",
-    "type":  "module",
-    "exports":  {
-                    ".":  "./src/index.ts"
-                },
-    "scripts":  {
-                    "typecheck":  "tsc --noEmit -p tsconfig.json"
-                }
+    "name": "@antibug/decider",
+    "version": "0.0.0",
+    "private": true,
+    "description": "DecisionEngine: HttpDeciderEngine, FakeDecisionEngine, QuestionBuilder",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    },
+    "dependencies": {
+        "@antibug/core": "workspace:*",
+        "zod": "4.6.7"
+    }
 }

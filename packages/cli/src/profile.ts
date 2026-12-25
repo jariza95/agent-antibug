@@ -8,7 +8,7 @@ import type { CliIo } from "./program";
 const DEFAULT_FILE = "system-profile.yaml";
 
 /** Reads and validates the profile. If anything fails, ends the command with exit code 1. */
-function load(command: Command, file: string): SystemProfile {
+export function loadProfile(command: Command, file: string): SystemProfile {
   let source: string;
   try {
     source = readFileSync(resolveFile(file), "utf8");
@@ -29,7 +29,7 @@ export function addProfileCommands(program: Command, io: CliIo): void {
     .description("validate the schema, references and dependency graph")
     .argument("[file]", "profile to validate", DEFAULT_FILE)
     .action((file: string, _options: unknown, command: Command) => {
-      const loaded = load(command, file);
+      const loaded = loadProfile(command, file);
       const approval = loaded.approved ? "approved" : "not approved";
       io.out(`${file}: valid (${loaded.services.length} services, ${approval})\n`);
     });
@@ -39,7 +39,7 @@ export function addProfileCommands(program: Command, io: CliIo): void {
     .description("show the services, their criticality and the dependency graph")
     .argument("[file]", "profile to show", DEFAULT_FILE)
     .action((file: string, _options: unknown, command: Command) => {
-      io.out(describeProfile(load(command, file)));
+      io.out(describeProfile(loadProfile(command, file)));
     });
 
   addApproveCommand(profile, io);

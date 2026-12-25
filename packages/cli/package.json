@@ -13,6 +13,7 @@
     },
     "dependencies": {
         "@antibug/core": "workspace:*",
+        "@antibug/decider": "workspace:*",
         "@antibug/onboarding": "workspace:*",
         "commander": "^14.0.0"
     }

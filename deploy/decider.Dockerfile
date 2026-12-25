@@ -30,6 +30,9 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin decider \
     && chown -R decider:decider /home/decider
 COPY --from=build /opt/venv /opt/venv
 COPY --chmod=0755 deploy/decider/entrypoint.sh /usr/local/bin/decider-entrypoint
+# Used by the CPU service: see the comment in the file. The mode also applies to the
+# new folder, which needs the execute bit.
+COPY --chmod=0755 deploy/decider/serve_cpu.py /opt/antibug/serve_cpu.py
 # Tolerates CRLF line endings if the repository was checked out on Windows.
 RUN sed -i 's/\r$//' /usr/local/bin/decider-entrypoint
 USER decider

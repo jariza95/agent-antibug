@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, the demo shop and the evaluation dataset work. Report triage is not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, one-off classification with the Strands Decider, the demo shop and the evaluation dataset work. The full triage pipeline is not implemented yet.
 
 ## How it will work
 
@@ -37,13 +37,14 @@ flowchart LR
 | Demo shop and evaluation dataset | Done; human review of the labels is pending |
 | System profile and `agent-antibug profile` commands | Done |
 | Generating the profile from a repository and approving it | Done |
-| Classification, text and image processing, evaluation and urgency | Pending |
+| Decider client and `agent-antibug classify` | Done |
+| Text and image processing, evaluation and urgency | Pending |
 | Persistence, report API and worker | Pending |
 | Slack, email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
-It has not been tested against a real Decider or LLM yet. What is known about those integrations is in [`docs/spike-results.md`](docs/spike-results.md).
+The Decider client was tested against the real model on a CPU. Nothing has been tested against a real LLM yet. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
 
 ## Requirements
 
@@ -51,7 +52,7 @@ It has not been tested against a real Decider or LLM yet. What is known about th
 - pnpm 10. Enable it with `corepack enable`; the exact version is in the `packageManager` field.
 - Docker and Docker Compose, for the full deployment.
 - An API key from an LLM provider with text, image and embedding models. The included configuration uses OpenAI.
-- Plenty of memory for the local Decider: the smallest model takes about 10 GB. It can also run on another machine with a GPU.
+- For a local Decider: about 10 GB of disk and, as measured on an 8-core CPU, 15 to 40 seconds per report. Real traffic needs a GPU, which can be on another machine.
 
 ## Getting started
 
@@ -90,6 +91,17 @@ pnpm agent-antibug profile approve system-profile.draft.yaml --by you   # writes
 `onboard` reads Docker Compose files, Kubernetes manifests, `package.json`, Python, Go and Maven manifests, OpenAPI specs, database migrations and `CODEOWNERS`. It only reads files inside the folder you give it and runs nothing from it. Every value in the draft says where it came from and how reliable it is.
 
 Treat the draft as a starting point. Criticality is always yours to decide, one process is one service (split it if your modules need separate owners), external providers are not detected, and automatic fixes start disabled. Approval fails until every required field is filled in, and editing the file afterwards requires approving it again.
+
+## Classify a report
+
+With `deploy/.env` filled in, start the Decider and publish it on `127.0.0.1` only (it has no authentication). The first start downloads about 10 GB.
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu up -d --build decider
+pnpm agent-antibug classify "Checkout returns 500" --profile examples/demo-shop/system-profile.yaml
+```
+
+It prints the likely layer and service with their probabilities, plus severity, frustration and whether the report is complete and blocking. Add `--image screenshot.png` to include a screenshot. Set `DECIDER_URL` to use a Decider elsewhere.
 
 ## Deployment with Docker Compose
 
@@ -131,7 +143,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `decider`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

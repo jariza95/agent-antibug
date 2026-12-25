@@ -2,7 +2,7 @@
 
 Script: [`scripts/spike.ts`](../scripts/spike.ts). References: `design.md` §6 (Decider format) and §13 (risks and plan B).
 
-**Overall status: partial.** The Strands SDK side (a, b, c) was verified against its real code and types, but only with a fake Chat Completions server, not with LiteLLM. The Decider side (d, e) **could not be run** on this machine, so there is no confirmed HTTP format and no time or RAM measurements. No figure on this page is made up: whatever was not measured is listed as pending.
+**Overall status: the Decider side is verified against the real model; the LLM side is not.** The Strands SDK checks (a, b, c) ran against its real code and a fake Chat Completions server, not LiteLLM, because no API key was available. The Decider checks (d, e) ran on CPU with the real E2B model. No figure on this page is estimated unless it says so.
 
 ## 1. Environment where it ran
 
@@ -12,9 +12,9 @@ Script: [`scripts/spike.ts`](../scripts/spike.ts). References: `design.md` §6 (
 | Node / pnpm | v24.14.0 / 10.34.10 (via `corepack pnpm`) |
 | `@strands-agents/sdk` | 1.29.0 |
 | `openai` / `zod` | 6.45.0 / 4.6.7 |
-| Docker | client 29.2.1, **daemon not running** (no container could be started) |
-| Python / NVIDIA GPU | not installed (`strands-decider` could not be run outside Docker) |
-| LiteLLM, Decider, API keys | not available |
+| Docker | 29.2.1, Linux VM with 7.5 GiB and 8 CPUs, no GPU |
+| Decider | `strands-decider` 0.5.0, PyTorch 2.16.0+cpu, `strands-decider-E2B-gemma4-v2-2611`, `--device cpu --dtype bfloat16` |
+| LiteLLM, API keys | not available |
 
 ## 2. Summary by step
 
@@ -23,8 +23,8 @@ Script: [`scripts/spike.ts`](../scripts/spike.ts). References: `design.md` §6 (
 | (a) | `OpenAIModel` with `baseURL` | **Verified only with stub** | Fake local server (not LiteLLM) |
 | (b) | Structured output with Zod | **Verified only with stub** | Fake local server (not an LLM) |
 | (c) | 2-node `Graph`, one node deterministic, with `invocationState` | **Verified** (deterministic nodes, no network) and **verified with stub** (deterministic to `Agent`) | No network / stub |
-| (d) | Decider HTTP format (`choice`, `noul`, `score`, with and without `images`) | **Not run** (skipped because `DECIDER_URL` was missing) | Script logic tested against a throwaway fake responder, which says nothing about the real Decider |
-| (e) | Time with 1 and 6 questions, and RAM, on CPU with E2B | **Not run** | Same |
+| (d) | Decider HTTP format (`choice`, `noul`, `score`, with and without `images`) | **Verified** | Real Decider |
+| (e) | Time with 1 and 6 questions, and RAM, on CPU with E2B | **Measured** | Real Decider |
 
 "Stub" is an HTTP server that `scripts/spike.ts --stub` starts on `127.0.0.1` and that replies with fixed data to the Chat Completions protocol. It is useful to check the behaviour of the SDK, not that of LiteLLM or of any model.
 
@@ -56,97 +56,73 @@ Output of `corepack pnpm tsx scripts/spike.ts --stub --steps a,b,c`: all three s
 1. **`openai` is an optional (peer) dependency of the SDK.** Without installing it, `import '@strands-agents/sdk/models/openai'` fails with `ERR_MODULE_NOT_FOUND`. `zod` is also a peer. `@strands-agents/sdk`, `openai` and `zod` were added as root `devDependencies`. In Task 6, `openai` must be declared as a dependency of the package that creates the model.
 2. **The SDK ships `HttpDecisionModel`** (`@strands-agents/sdk/decisions/http`), which speaks the System One format against `/v1/systemone`. Its code confirms the request skeleton (`{ state, model?, questions }`, with `type: 'choice' | 'noul'`, `instructions` and `criteria`). **It does not work for Antibug as it is**: it only supports `choice` questions (without per-option descriptions, it sends them as `null`) and `noul`, rejects binary content (there are no `images`) and has no `score`. The custom `HttpDeciderEngine` of Task 5.2 is still needed, as the design says.
 
-## 3. Pending runs: (d) and (e)
+## 3. Decider on CPU: (d) and (e)
 
-### Why they were not run
+### HTTP format
 
-- The Docker daemon was not running, so the Decider image could not be built or started.
-- There is no Python or NVIDIA GPU on the machine to run `strands-decider` outside Docker.
-- Even with Docker, the first run downloads about 10 GB of weights (E2B, according to `design.md` §6.3) and needs time to build the image (CPU PyTorch).
+The format in `design.md` §6.1 and §6.2 is correct, with these details:
 
-### Commands to run them (PowerShell, from the repository root)
+- `score` takes `criteria` as an ordered list. The answer has `score` (expected level, starting at 0), `probabilities` keyed by level index (`"0"`, `"1"`, …), `legend` (index to label) and `confidence`.
+- `images` is a list of plain base64 strings.
+- `noul` has no `confidence`.
 
-```powershell
-# 1. Configure secrets (once). Fill in POSTGRES_PASSWORD, REDIS_PASSWORD, MINIO_ROOT_PASSWORD,
-#    LITELLM_MASTER_KEY and ANTIBUG_DATA_KEY; and OPENAI_API_KEY if litellm.config.yaml uses OpenAI.
-Copy-Item deploy/.env.example deploy/.env
+### Getting it to run on this machine
 
-# 2. Start only litellm and the decider on CPU. The override publishes 127.0.0.1:4000 and 127.0.0.1:8000.
-#    The first time it downloads ~10 GB; wait until `docker compose ps` shows the decider as healthy.
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu up -d --build litellm decider
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu ps
+The stock command (`strands-decider serve … --device cpu`) does not work here:
 
-# 3. Run the spike.
-$env:LITELLM_URL        = "http://localhost:4000"
-$env:LITELLM_MASTER_KEY = "<same value as in deploy/.env>"
-$env:DECIDER_URL        = "http://localhost:8000"
-$env:DECIDER_DEVICE     = "cpu"          # only shown in the report
-corepack pnpm tsx scripts/spike.ts
+1. **Memory.** The default dtype on CPU is `float32`, about twice the 10 GB of `bfloat16` weights. `--dtype bfloat16` is required.
+2. **Speed.** In `bfloat16`, PyTorch's scaled dot product attention took 1,085 ms for a 200-token input, against 8.8 ms in `float32`. Computing only that operation in `float32` ([`deploy/decider/serve_cpu.py`](../deploy/decider/serve_cpu.py)) took one short question from 16.3 s to 2.7–5.1 s. The answer changed from 0.388 to 0.381.
+3. **Warm-up.** The default warm-up, which includes an image, had not finished after more than 10 minutes without the fix. The service starts with `--no-warmup`.
 
-# 4. Shut down and remove the published ports.
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu down
-```
+The fix was measured on this one CPU. On x86 it may be unnecessary.
 
-Useful options: `--steps d,e` to run only the Decider, `SPIKE_RUNS=5` for more repetitions, `SPIKE_IMAGE=path\screenshot.png` to use a real screenshot instead of the generated PNG, `SPIKE_DECIDER_TIMEOUT_MS` to extend the timeout of the first request, `--json` for machine-readable output, and `DECIDER_CONTAINER` or `DECIDER_PID` if the RAM is not detected automatically.
+### Measurements
 
-To repeat the format test by hand with `curl` (in PowerShell use `curl.exe`, because `curl` is an alias of `Invoke-WebRequest`), step (d) leaves the request bodies in `%TEMP%\antibug-spike\decider-6q-*.json` and shows the exact `curl` line for each one:
-
-```powershell
-curl.exe -s -X POST http://localhost:8000/v1/systemone -H "Content-Type: application/json" --data-binary "@$env:TEMP\antibug-spike\decider-6q-noimage-criteria.json"
-curl.exe -s -X POST http://localhost:8000/v1/systemone -H "Content-Type: application/json" --data-binary "@$env:TEMP\antibug-spike\decider-6q-image-base64.json"
-```
-
-### With a Decider on another machine (GPU)
-
-If the CPU turns out to be too slow, or there is not enough RAM, point to a Decider with a GPU and leave out the local service (`design.md` §6.3, `.env.example`):
-
-```powershell
-# On the machine with an NVIDIA GPU and NVIDIA Container Toolkit:
-#   COMPOSE_PROFILES=gpu  ->  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile gpu up -d --build decider-gpu
-# On the spike machine (the Decider has no authentication: use only a private network or VPN):
-$env:DECIDER_URL    = "http://<gpu-machine-ip>:8000"
-$env:DECIDER_DEVICE = "cuda"
-corepack pnpm tsx scripts/spike.ts --steps d,e
-```
-
-In the real deployment, set `DECIDER_URL` in `deploy/.env` and leave `COMPOSE_PROFILES` empty. RAM cannot be measured from the client if the Decider is remote: run `docker stats --no-stream` on that machine.
-
-### What the script checks in each step
-
-- **(d)** Sends 6 questions (`layer` and `service` of type `choice`; `severity` and `frustration` of type `score`; `complete` and `blocked` of type `noul`) without an image, and then with `images`. It validates the response with Zod against `design.md` §6.2 and checks that each `choice` is one of the options sent, that probabilities add up to ~1 and that the types match.
-  - For `score` it first tries `criteria` as an ordered list (what the model card says). If the server rejects it, it tries `levels` and records that.
-  - For `images` it first tries plain base64 strings and then data URLs, and records which one the server accepts.
-  - It prints the shape of `score` (scale and fields). The exact scale has to be confirmed by hand.
-- **(e)** Makes a warm-up request (separately, because of lazy loading of weights), and then `SPIKE_RUNS` rounds (3 by default) of 1 question, 6 questions and 6 questions with an image. It reports minimum, median and maximum of the time measured on the client and of the server's `latency_ms` if present. It compares the 6-question median with `decider.timeout_ms` (5000 ms by default, `design.md` §6.3) and says whether it fits. It measures RAM with `docker stats` (container whose name contains `decider`) or with `DECIDER_PID`.
-
-### Results table (to be filled in after running)
+With the fix applied. Times are measured by the client, `n` = 2 per size, so treat them as an order of magnitude.
 
 | Measure | Value |
 |---|---|
-| Decider machine and device | pending |
-| First request (warm-up, 6 questions) | pending |
-| 1 question (median, n) | pending |
-| 6 questions (median, n) | pending |
-| 6 questions + image (median, n) | pending |
-| Decider RAM with E2B | pending |
-| Verdict against `decider.timeout_ms` = 5000 ms | pending |
-| Accepted `score` format (`criteria` or `levels`) | pending |
-| Accepted `images` format (plain base64 or data URL) | pending |
+| First download | 9.6 GB, about 4 minutes on this connection |
+| Model load, weights already downloaded | about 20 s |
+| First request (6 questions) | 29.1 s |
+| 1 question, median | 8.6 s (7.7–9.4) |
+| 6 questions, median | 16.3 s (13.0–19.6) |
+| 6 questions + image, median | 23.6 s (12.3–34.9) |
+| `agent-antibug classify` with the demo-shop profile (8 services) | 23.4 s; 39.2 s with a screenshot |
+| Memory reported by `docker stats` | about 0.8 GiB |
+| Resident memory of the process, including memory-mapped weights | about 4.8 GB |
 
-## 4. Memory risk to watch (estimate, not a measurement)
+`docker stats` does not count the memory-mapped weights, which the operating system keeps in its file cache. A machine needs room for them or each request reads from disk.
 
-The model card and `design.md` §6.3 indicate about 10.3 GB of weights for E2B. This machine has 15.6 GiB in total. Docker Desktop with WSL 2 usually limits the VM to part of the host RAM (the WSL 2 default is 50%, according to Microsoft's documentation; the configuration of this Docker Desktop was not checked). If the Decider runs out of memory, there are two ways out: raise the memory limit of the Docker VM, or use `DECIDER_URL` to a machine with a GPU. Only the (e) measurement confirms it.
+### Consequences
 
-## 5. Plan B of `design.md` §13
+- A 5 s timeout (`decider.timeout_ms` in `design.md` §6.3) is too short on CPU. The client now waits 180 s unless `DECIDER_DEVICE=cuda` or `DECIDER_TIMEOUT_MS` says otherwise.
+- The server answers one request at a time and rejects a request that waits more than 60 s with a 503, so a CPU handles only a few reports per minute.
+- For real traffic, use a GPU and point `DECIDER_URL` to it.
 
-- **Risk 1 (SDK parity).** No gap was found that forces applying plan B (a custom `Model` or a custom orchestrator): `OpenAIModel` with `baseURL`, structured output and `Graph` with a deterministic node work in 1.29.0. It still has to be repeated against a real LiteLLM. What has been verified so far is the SDK's behaviour, not compatibility with the proxy.
-- **Risk 2 (Decider HTTP format).** Still open until (d) is run.
-- **Risk 3 (CPU performance).** Still open until (e) is run. The contingency (`DECIDER_URL` to a GPU) is already documented above and in `design.md` §6.3.
-- **`design.md` was not modified:** nothing incorrect was found. The findings in section 2 are implementation details for Tasks 5.2, 6.3 and 6.4.
+### How to reproduce (PowerShell, from the repository root)
 
-## 6. What to retry to close Task 1.6
+```powershell
+Copy-Item deploy/.env.example deploy/.env   # fill in the secrets
+# The override publishes the Decider on 127.0.0.1:8000 only; it has no authentication.
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu up -d --build decider
 
-1. Run the commands in section 3 with Docker running.
-2. Paste the summarised output into the results table.
-3. If LiteLLM fails in (a) or (b) (for example, the provider does not call the structured output tool), apply plan B of `design.md` §13 and update `design.md`.
-4. If `score` or `images` are not accepted in the assumed format, fix `toWire()` in `design.md` §6.1 and in Task 5.2.
+$env:DECIDER_URL    = "http://localhost:8000"
+$env:DECIDER_DEVICE = "cpu"
+corepack pnpm tsx scripts/spike.ts --steps d,e
+corepack pnpm test:gpu
+```
+
+Options of the spike: `SPIKE_RUNS`, `SPIKE_IMAGE=path\screenshot.png`, `SPIKE_DECIDER_TIMEOUT_MS`, `--json`, and `DECIDER_CONTAINER` or `DECIDER_PID` to measure memory.
+
+With a Decider on another machine, set `DECIDER_URL` and `DECIDER_DEVICE=cuda`. The Decider has no authentication, so use only a private network or VPN.
+
+## 4. Plan B of `design.md` §13
+
+- **Risk 1 (SDK parity).** No gap was found that forces applying plan B: `OpenAIModel` with `baseURL`, structured output and `Graph` with a deterministic node work in 1.29.0. It still has to be repeated against a real LiteLLM.
+- **Risk 2 (Decider HTTP format).** Closed: verified in (d).
+- **Risk 3 (CPU performance).** Confirmed. CPU works for development; production needs a GPU.
+
+## 5. Still pending
+
+Run (a) and (b) against LiteLLM with a real API key. If the model does not call the structured output tool, apply plan B of `design.md` §13.
