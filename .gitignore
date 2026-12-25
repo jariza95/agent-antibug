@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+# Internal Kiro configuration and specs
+.kiro/
+
+# Working files of the dataset review (regenerated)
+eval/generation/review-translations.json
+eval/review.csv
+eval/review-images.html
