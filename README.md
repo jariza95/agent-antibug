@@ -1,0 +1,129 @@
+# Agent Antibug
+
+A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
+
+> **Under development.** Today, system profile validation, the API's `/health`, the demo shop and the evaluation dataset work. Report triage is not implemented yet.
+
+## How it will work
+
+```mermaid
+flowchart LR
+  C[Slack · email · Discord · API] --> N[Normalize, remove personal data and translate]
+  N --> D[Classify with Strands Decider]
+  D --> U[Deduplicate and compute urgency]
+  U --> R{Route}
+  R -->|missing information| F[Follow-up question]
+  R -->|urgent| P[Page the owners]
+  R -->|default case| H[Issue for a person]
+  R -->|low risk and high confidence| A[Fix agent · draft PR]
+```
+
+- **Closed decisions** (layer, service, severity, duplicates): [Strands Decider](https://github.com/strands-labs/strands-decider), a model that returns probabilities instead of text.
+- **Generative work** (translation, screenshot reading, extraction, fixes): the LLM of your choice, through [LiteLLM](https://docs.litellm.ai/).
+- **Urgency and routing:** deterministic code, configured with your system profile, so that every priority can be explained.
+
+### Design safety rules
+
+- When in doubt, a person decides. The AI only opens draft Pull Requests and never merges.
+- P0 and P1 cases, and architecture, database or infrastructure cases, never go to the AI.
+- The text and images of a report are treated as data, never as instructions.
+- Personal data is removed before anything is sent to an external provider.
+
+## Status
+
+| Part | Status |
+|---|---|
+| Monorepo, CI, Docker Compose and `/health` | Done |
+| Demo shop and evaluation dataset | Done; human review of the labels is pending |
+| System profile and `agent-antibug profile` commands | Done |
+| Generating the profile from a repository | Pending |
+| Classification, text and image processing, evaluation and urgency | Pending |
+| Persistence, report API and worker | Pending |
+| Slack, email, Discord and GitHub Issues | Pending |
+| Deduplication, Sentry, fix agent and knowledge base | Pending |
+| Dashboard and first published release | Pending |
+
+It has not been tested against a real Decider or LLM yet. What is known about those integrations is in [`docs/spike-results.md`](docs/spike-results.md).
+
+## Requirements
+
+- Node.js 20.19 or later (see `.nvmrc`).
+- pnpm 10. Enable it with `corepack enable`; the exact version is in the `packageManager` field.
+- Docker and Docker Compose, for the full deployment.
+- An API key from an LLM provider with text, image and embedding models. The included configuration uses OpenAI.
+- Plenty of memory for the local Decider: the smallest model takes about 10 GB. It can also run on another machine with a GPU.
+
+## Getting started
+
+```bash
+corepack enable
+pnpm install
+
+pnpm lint        # ESLint
+pnpm typecheck   # Strict TypeScript
+pnpm test        # Vitest
+
+pnpm --filter @antibug/api start      # API at http://localhost:8080
+curl localhost:8080/health
+```
+
+Without the variables for its dependencies, `/health` responds without checking them.
+
+## System profile
+
+Agent Antibug learns about each project through a `system-profile.yaml`: services, dependencies, criticality, owners and thresholds. There is a [complete example](examples/demo-shop/system-profile.yaml).
+
+```bash
+pnpm agent-antibug profile validate examples/demo-shop/system-profile.yaml
+pnpm agent-antibug profile show examples/demo-shop/system-profile.yaml
+```
+
+Without a file argument, the commands use `system-profile.yaml` from the current folder. For editor autocompletion, use [`docs/system-profile.schema.json`](docs/system-profile.schema.json).
+
+## Deployment with Docker Compose
+
+> Starting the containers has not been tested yet; CI only validates the configuration.
+
+```bash
+cp deploy/.env.example deploy/.env    # fill in the secrets and the LLM key
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+Each secret is explained in [`deploy/.env.example`](deploy/.env.example). Change providers and models in [`deploy/litellm.config.yaml`](deploy/litellm.config.yaml). Only the API publishes a port (8080).
+
+## Example and evaluation
+
+- [`examples/demo-shop`](examples/demo-shop/README.md): a shop with deliberately seeded bugs. Runs with or without Docker.
+- [`eval`](eval/README.md): 1,050 labeled synthetic reports. `pnpm eval:validate` checks them.
+
+## Layout
+
+```
+packages/
+  core/          Zod models, interfaces, profile, urgency and routing (pure, no I/O)
+  decider/       DecisionEngine and QuestionBuilder
+  pipeline/      triage Strands Graph
+  channels/      Slack, email and Discord adapters
+  integrations/  GitHub, Sentry, Presidio, S3 storage
+  fixer/         fix agent and Docker sandbox
+  onboarding/    repository analyzers and profile draft
+  db/            Drizzle schema, migrations and repositories
+  api/           Fastify server
+  worker/        BullMQ processors
+  eval/          evaluation and calibration harness
+  cli/           `agent-antibug` command
+examples/demo-shop/   example system
+eval/                 evaluation dataset and images
+deploy/               Docker Compose and LiteLLM configuration
+docs/                 documentation
+```
+
+`core`, `api` and `cli` have code. The other packages are empty for now.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache-2.0](LICENSE)
