@@ -14,7 +14,9 @@
     "dependencies": {
         "@antibug/core": "workspace:*",
         "@antibug/decider": "workspace:*",
+        "@antibug/integrations": "workspace:*",
         "@antibug/onboarding": "workspace:*",
+        "@antibug/pipeline": "workspace:*",
         "commander": "^14.0.0"
     }
 }

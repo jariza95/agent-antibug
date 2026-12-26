@@ -140,6 +140,8 @@ describe("trimState", () => {
     expect(trimState(state, 250)).toHaveProperty("user_report.screenshot_analysis");
     expect(trimState(state, 150)).not.toHaveProperty("user_report.screenshot_analysis");
     expect(trimState(state, 20)).toEqual({ system: "s", user_report: { symptom: "a" } });
+    const withText = { system: "s", user_report: { symptom: "a", text: long } };
+    expect(trimState(withText, 20)).toEqual({ system: "s", user_report: { symptom: "a" } });
     expect(trimState(long, 10)).toHaveLength(40);
   });
 });

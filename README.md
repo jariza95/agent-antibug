@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, one-off classification with the Strands Decider, the demo shop and the evaluation dataset work. The full triage pipeline is not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage of a text report from the command line, the demo shop and the evaluation dataset work. Screenshots, urgency, routing and the channels are not implemented yet.
 
 ## How it will work
 
@@ -38,13 +38,14 @@ flowchart LR
 | System profile and `agent-antibug profile` commands | Done |
 | Generating the profile from a repository and approving it | Done |
 | Decider client and `agent-antibug classify` | Done |
-| Text and image processing, evaluation and urgency | Pending |
+| Personal data removal, translation, extraction and `agent-antibug triage` | Done |
+| Image processing, evaluation and urgency | Pending |
 | Persistence, report API and worker | Pending |
 | Slack, email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
-The Decider client was tested against the real model on a CPU. Nothing has been tested against a real LLM yet. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
+The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
 
 ## Requirements
 
@@ -103,6 +104,19 @@ pnpm agent-antibug classify "Checkout returns 500" --profile examples/demo-shop/
 
 It prints the likely layer and service with their probabilities, plus severity, frustration and whether the report is complete and blocking. Add `--image screenshot.png` to include a screenshot. Set `DECIDER_URL` to use a Decider elsewhere.
 
+## Triage a report
+
+With `deploy/.env` filled in, start the services it uses and publish them on `127.0.0.1` only:
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml --profile cpu up -d --build decider litellm presidio-analyzer presidio-anonymizer
+pnpm agent-antibug triage "El botón de pagar no hace nada" --profile examples/demo-shop/system-profile.yaml
+```
+
+The command removes personal data with Presidio before anything leaves your machine, translates the report to English, extracts the symptom and classifies it. It prints JSON with the original text, the English text, the extracted fields, the classification and any failure flags. The first build of Presidio downloads about 4 GB.
+
+Names are found by a multilingual model and can be missed, especially when written in lowercase. Emails, phones, cards, IBANs, IP addresses and tokens are matched by patterns.
+
 ## Choose your model
 
 Antibug talks to models only through [LiteLLM](https://docs.litellm.ai/docs/providers), so you can use any provider it supports, a local server such as Ollama, or any OpenAI-compatible endpoint. Set it in `deploy/.env`:
@@ -155,7 +169,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `decider`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `decider`, `pipeline`, `integrations`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

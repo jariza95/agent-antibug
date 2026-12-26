@@ -1,3 +1,2 @@
-// Placeholder: Integrations: github, sentry, presidio, storage (MinIO). Implemented in later tasks.
-export {};
-
+/** Integrations: github, sentry, presidio and object storage. The rest is added in later tasks. */
+export * from "./presidio/scrubber";

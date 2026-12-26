@@ -174,6 +174,56 @@ services:
       - internal
       - egress # needs outbound internet to call the LLM providers
 
+  # Personal data detection (R17). The analyzer image adds Spanish, Portuguese and French.
+  presidio-analyzer:
+    build:
+      context: ..
+      dockerfile: deploy/presidio.Dockerfile
+    image: antibug/presidio-analyzer:${ANTIBUG_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      # Gunicorn's control socket is left behind on stop and hangs the next start.
+      GUNICORN_CMD_ARGS: --no-control-socket
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer:2.2.362
+    restart: unless-stopped
+    environment:
+      # Gunicorn's control socket is left behind on stop and hangs the next start.
+      GUNICORN_CMD_ARGS: --no-control-socket
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
   # Decider on CPU (default profile). The `cpu` profile is enabled with COMPOSE_PROFILES=cpu.
   decider:
     profiles: ["cpu"]

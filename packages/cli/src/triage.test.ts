@@ -1,0 +1,59 @@
+import { fileURLToPath } from "node:url";
+import { Command } from "commander";
+import { describe, expect, it } from "vitest";
+import { FakeDecisionEngine } from "@antibug/decider";
+import { PiiUnavailableError, type PiiScrubber } from "@antibug/integrations";
+import { FakeLlm } from "../../pipeline/src/testing";
+import { addTriageCommand } from "./triage";
+
+const profile = fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url));
+
+async function triage(pii: PiiScrubber) {
+  let out = "";
+  let err = "";
+  const program = new Command().exitOverride().configureOutput({ writeErr: (t) => (err += t) });
+  const model = new FakeLlm(({ system }) =>
+    system.startsWith("Identify")
+      ? { language: "es" }
+      : system.startsWith("Translate")
+        ? "The pay button does nothing"
+        : {
+            symptom: "The pay button does nothing",
+            expected: null,
+            actual: null,
+            steps: [],
+            environment: { browser: null, os: null, device: null, appVersion: null },
+            errorMessages: [],
+          },
+  );
+  addTriageCommand(program, { out: (t) => (out += t), err: (t) => (err += t) }, { model, decider: new FakeDecisionEngine(), pii });
+  const code = await program
+    .parseAsync(["node", "x", "triage", "El botón de pagar no hace nada", "--profile", profile])
+    .then(() => 0, (e: { exitCode?: number }) => e.exitCode ?? 1);
+  return { out, err, code };
+}
+
+describe("triage", () => {
+  it("prints an English result that keeps the original text", async () => {
+    const result = await triage({ anonymize: async (text) => ({ text, entities: [] }) });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({
+      language: "es",
+      originalText: "El botón de pagar no hace nada",
+      textEn: "The pay button does nothing",
+      extraction: { symptom: "The pay button does nothing" },
+      classification: { layer: { value: "unknown" } },
+      flags: [],
+    });
+  });
+
+  it("fails if Presidio is unavailable", async () => {
+    const result = await triage({
+      anonymize: async () => {
+        throw new PiiUnavailableError("down");
+      },
+    });
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("nothing was sent");
+  });
+});

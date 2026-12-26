@@ -1,0 +1,19 @@
+nlp_engine_name: transformers
+models:
+  # The only "language": the name model is multilingual and the patterns do not depend on it.
+  - lang_code: en
+    model_name:
+      spacy: en_core_web_sm
+      transformers: /app/ner
+
+# Only person names come from the model; everything else is matched by patterns.
+ner_model_configuration:
+  aggregation_strategy: first
+  alignment_mode: expand
+  model_to_presidio_entity_mapping:
+    PER: PERSON
+  labels_to_ignore:
+    - O
+    - LOC
+    - ORG
+    - DATE

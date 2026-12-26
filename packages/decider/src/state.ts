@@ -12,7 +12,8 @@ const without = (object: Json, key: string): Json => {
 
 /**
  * Drops the least informative parts until the state fits (design.md §6.3): first
- * `observability`, then `screenshot_analysis`, then `steps`. A plain string is cut.
+ * `observability`, then `screenshot_analysis`, then `steps`, then the full `text` (the extracted
+ * fields remain). A plain string is cut.
  */
 export function trimState(state: string | Json, maxTokens: number): string | Json {
   if (estimateTokens(state) <= maxTokens) return state;
@@ -22,6 +23,7 @@ export function trimState(state: string | Json, maxTokens: number): string | Jso
     (s) => without(s, "observability"),
     (s) => dropFromReport(s, "screenshot_analysis"),
     (s) => dropFromReport(s, "steps"),
+    (s) => dropFromReport(s, "text"),
   ];
   let trimmed = state;
   for (const drop of drops) {

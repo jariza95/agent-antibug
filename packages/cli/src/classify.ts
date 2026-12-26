@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import { createDecisionEngine, triageQuestions, type Answer, type DecisionEngine, type DecisionImage } from "@antibug/decider";
+import { loadEnvFile } from "./env";
 import { resolveFile } from "./files";
 import { loadProfile } from "./profile";
 import type { CliIo } from "./program";
@@ -50,6 +51,7 @@ export function addClassifyCommand(program: Command, io: CliIo, engine?: Decisio
       const profile = loadProfile(command, options.profile);
       const images = options.image.map((file) => readImage(command, file));
       try {
+        if (!engine) loadEnvFile();
         const decider = engine ?? createDecisionEngine(process.env, (message) => io.err(`${message}\n`));
         const response = await decider.evaluate({
           state: { system: profile.project.description, user_report: { symptom: text } },

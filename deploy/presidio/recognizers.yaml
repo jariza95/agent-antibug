@@ -1,0 +1,27 @@
+# Pattern recognizers for the personal data of R17.2. Person names come from the NLP model,
+# and secrets (API keys, tokens) are sent with each request by the client.
+supported_languages:
+  - en
+global_regex_flags: 26
+
+recognizers:
+  - name: EmailRecognizer
+    type: predefined
+  - name: CreditCardRecognizer
+    type: predefined
+  - name: IbanRecognizer
+    type: predefined
+  - name: IpRecognizer
+    type: predefined
+  # International numbers (with +) are also matched by a pattern the client sends.
+  - name: PhoneRecognizer
+    type: predefined
+    supported_regions: [US, GB, ES, FR, PT, BR, MX, AR, CO, CL, PE]
+  - name: EsNifRecognizer
+    supported_languages: [en]
+    type: predefined
+  - name: EsNieRecognizer
+    supported_languages: [en]
+    type: predefined
+  - name: TransformersRecognizer
+    type: predefined
