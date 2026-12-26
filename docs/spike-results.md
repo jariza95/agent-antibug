@@ -133,3 +133,39 @@ With the three aliases on Gemini, using synthetic data:
 | Image (quote the error in a demo-shop screenshot) | correct | 1.4 s |
 | Embeddings | 1536 dimensions | 0.5 s |
 | Forced tool call | valid arguments | 4.2 s |
+
+## 6. Personal data detection (Task 6, 2026-12-25)
+
+Presidio's official analyzer only understands English, so names in other languages needed another model. Both options were run over the 1,050 evaluation reports, which are synthetic and contain few names.
+
+| Name model | Reports with a replacement | What was replaced |
+|---|---|---|
+| spaCy small and medium models per language | 301 | Many ordinary words: "Edge", "Error", "Gracias", "Pagar", "Chrome" |
+| `Davlan/distilbert-base-multilingual-cased-ner-hrl` | 87 | Mostly real names and email addresses; a few verbs such as "Vuelvo" or "Borro" |
+
+The second is used. It does not find a name written in lowercase ("soy juan perez"). The analyzer image is 3.9 GB and used about 440 MB of memory. The model's license is AFL-3.0.
+
+## 7. First accuracy measurement (2026-12-26)
+
+[`eval/sample-accuracy.ts`](../eval/sample-accuracy.ts) on 100 text-only reports of the evaluation split. The reports are synthetic and their labels have not been reviewed by a person, so read these as a rough first figure (about ±10 points).
+
+| Question | Extracted fields only | Original text only | Extracted fields and full English text | Always the most common answer |
+|---|---|---|---|---|
+| Layer | 57 % | 57 % | 59 % | 26 % |
+| Service | 56 % | 53 % | 57 % | 24 % |
+| Severity, exact level | 69 % | 66 % | 71 % | 50 % |
+| Complete, yes at 0.6 | 44 % | 41 % | 63 % | 66 % |
+| Blocked, yes at 0.5 | 59 % | 79 % | 74 % | - |
+| Complete, AUC | 0.99 | 1.00 | 1.00 | - |
+| Blocked, AUC | 0.88 | 0.99 | 0.99 | - |
+
+- **The extracted fields alone lose information.** They drop remarks such as "I can still order", so the pipeline now sends the full English text too.
+- **Yes/no questions separate the cases well but the thresholds are wrong.** AUC is close to 1 while accuracy at 0.5 or 0.6 is low. Thresholds have to be fitted on the calibration split (Task 8).
+- **Layer and service are right in under 6 of 10 cases.** Many misses are root causes that the symptom does not show: a missing confirmation email is labelled `backend` and answered `infrastructure`; a total rounded in the browser is answered `database`.
+- **High confidence is rare.** Only 6 % of layer answers and 18 % of service answers reach 0.85, the threshold for an automatic fix, so most reports would go to a person.
+
+### Wording of the layer question
+
+[`eval/layer-variants.ts`](../eval/layer-variants.ts) compared three wordings on 100 calibration reports: the current one, more detailed descriptions, and detailed descriptions that ask for the root cause. They got 62, 58 and 63 right, which is no real difference, so the wording was not changed.
+
+The same question got `backend` right in 22 of 28 calibration reports and in 7 to 10 of 26 evaluation reports, which have different bugs. Accuracy depends strongly on the kind of bug.
