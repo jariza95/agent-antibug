@@ -8,9 +8,17 @@
         ".": "./src/index.ts"
     },
     "scripts": {
-        "typecheck": "tsc --noEmit -p tsconfig.json"
+        "typecheck": "tsc --noEmit -p tsconfig.json",
+        "start": "tsx src/main.ts"
     },
     "dependencies": {
-        "@antibug/core": "workspace:*"
+        "@antibug/core": "workspace:*",
+        "@antibug/db": "workspace:*",
+        "@antibug/decider": "workspace:*",
+        "@antibug/integrations": "workspace:*",
+        "@antibug/pipeline": "workspace:*",
+        "bullmq": "6.9.3",
+        "ioredis": "^5.11.1",
+        "pino": "^10.4.0"
     }
 }

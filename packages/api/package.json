@@ -1,19 +1,25 @@
 {
-    "name":  "@antibug/api",
-    "version":  "0.0.0",
-    "private":  true,
-    "description":  "Fastify server: webhooks, REST and dashboard",
-    "type":  "module",
-    "exports":  {
-                    ".":  "./src/index.ts"
-                },
-    "scripts":  {
-                    "typecheck":  "tsc --noEmit -p tsconfig.json",
-                    "dev":  "tsx watch src/main.ts",
-                    "start":  "tsx src/main.ts"
-                },
-    "dependencies":  {
-                         "@antibug/core":  "workspace:*",
-                         "fastify":  "^5.6.0"
-                     }
+    "name": "@antibug/api",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Fastify server: webhooks, REST and dashboard",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json",
+        "dev": "tsx watch src/main.ts",
+        "start": "tsx src/main.ts"
+    },
+    "dependencies": {
+        "@antibug/core": "workspace:*",
+        "@antibug/db": "workspace:*",
+        "@antibug/integrations": "workspace:*",
+        "@fastify/multipart": "10.1.10",
+        "@fastify/rate-limit": "11.3.1",
+        "bullmq": "6.9.3",
+        "fastify": "^5.6.0",
+        "ioredis": "^5.11.1"
+    }
 }

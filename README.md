@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage and prioritization of a report with screenshots from the command line, the demo shop and the evaluation dataset work. Routing and the channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line or through the report API, the demo shop and the evaluation dataset work. Routing and the channels are not implemented yet.
 
 ## How it will work
 
@@ -42,7 +42,7 @@ flowchart LR
 | Screenshot processing: validation, sanitizing, vision and private storage | Done |
 | Urgency from P0 to P4, with an explanation | Done |
 | Full evaluation and calibration | Pending |
-| Persistence, report API and worker | Pending |
+| Persistence, report API and worker | Done |
 | Slack, email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
@@ -66,12 +66,10 @@ pnpm install
 pnpm lint        # ESLint
 pnpm typecheck   # Strict TypeScript
 pnpm test        # Vitest
-
-pnpm --filter @antibug/api start      # API at http://localhost:8080
-curl localhost:8080/health
+pnpm test:int    # Integration tests with Postgres, Redis and MinIO containers (needs Docker)
 ```
 
-Without the variables for its dependencies, `/health` responds without checking them.
+The API and the worker need their data services, so run them with [Docker Compose](#deployment-with-docker-compose).
 
 ## System profile
 
@@ -141,6 +139,39 @@ Only PNG, JPEG and WebP are accepted, judged by their content. Each image is re-
 
 > **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. If your screenshots may show personal data, set `images.allowExternalLlm: false` in the profile, which skips the vision step unless `images.localVisionModel` names a model of your own.
 
+## Report API
+
+Set at least one key in `deploy/.env`, as `name:secret` with a secret of 24 characters or more:
+
+```bash
+ANTIBUG_API_KEYS=ci:paste-the-output-of-openssl-rand-hex-32
+```
+
+With the containers [running](#deployment-with-docker-compose), send a report and read the result:
+
+```bash
+curl -H "Authorization: Bearer $KEY" -F "text=I cannot pay, the button does nothing" \
+  -F "image=@eval/images/es-031.png" -F "message_id=ticket-42" localhost:8080/v1/reports
+# 202 {"id":"…","status":"queued","attachments":[{"status":"accepted"}]}
+
+curl -H "Authorization: Bearer $KEY" localhost:8080/v1/reports/<id>       # status, incidentId and triage
+curl -H "Authorization: Bearer $KEY" localhost:8080/v1/incidents/<id>     # priority, explanation and history
+```
+
+| Field | Use |
+|---|---|
+| `text` | The report, up to 20,000 characters. Required unless an image is sent. |
+| `image` | A screenshot. Repeat the field for more. |
+| `message_id` | Your id for the report, or send an `Idempotency-Key` header. Sending it again returns the first report with `200` instead of creating another one. |
+| `reporter` | Who reported it. Stored encrypted. |
+
+- The key can also go in an `X-API-Key` header. Each key only sees its own reports and incidents.
+- A key may make 60 requests per minute (`RATE_LIMIT_PER_MINUTE`).
+- The original text and the reporter are encrypted in the database and are not returned by the API.
+- A report is `queued`, then `triaged` or `failed`. While Presidio is down, nothing is sent anywhere and the report is retried for about two hours. If the Decider is still down on the third attempt, the report is triaged with cautious values and flagged.
+- Jobs that give up are kept in a dead letter queue (`dead`, with the Redis prefix `antibug`).
+- Every question asked to the Decider is logged with its answer.
+
 ## Choose your model
 
 Antibug talks to models only through [LiteLLM](https://docs.litellm.ai/docs/providers), so you can use any provider it supports, a local server such as Ollama, or any OpenAI-compatible endpoint. Set it in `deploy/.env`:
@@ -155,14 +186,16 @@ The default is Google Gemini, which has a free tier for development with synthet
 
 ## Deployment with Docker Compose
 
-> Starting the containers has not been tested yet; CI only validates the configuration.
+> CI validates the Compose configuration but does not start it.
 
 ```bash
 cp deploy/.env.example deploy/.env    # fill in the secrets and the LLM key
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-Put the approved `system-profile.yaml` in `deploy/profile/`. Until then `/health` responds 503 with `profile: not_approved`.
+Put the approved `system-profile.yaml` in `deploy/profile/`. Until then `/health` responds 503 with `profile: not_approved`, and no report is processed.
+
+`api` and `worker` check their data services when they start, and stop with a message that says what to change: Postgres needs pgvector, Redis needs `maxmemory-policy noeviction` and the bucket must be private. `/health` warns about external services used without TLS.
 
 Each secret is explained in [`deploy/.env.example`](deploy/.env.example). For providers that need extra settings, copy [`deploy/litellm.config.yaml`](deploy/litellm.config.yaml), edit it and set `LITELLM_CONFIG`. Only the API publishes a port (8080).
 
@@ -193,7 +226,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `decider`, `pipeline`, `integrations`, `api`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

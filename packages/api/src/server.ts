@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import { APP_NAME, VERSION, type ApprovalCheck } from "@antibug/core";
+import { APP_NAME, loggerOptions, VERSION, type ApprovalCheck } from "@antibug/core";
 import { DEFAULT_HEALTH_TIMEOUT_MS, runHealthChecks, type HealthChecker } from "./health";
+import { ingestRoutes, type IngestDeps } from "./ingest";
 
 export interface BuildServerOptions {
   logger?: boolean;
@@ -10,10 +11,21 @@ export interface BuildServerOptions {
   healthTimeoutMs?: number;
   /** When given, `/health` responds 503 unless the profile is approved (R13.6). */
   profileStatus?: () => ApprovalCheck;
+  /** Configuration warnings shown in `/health`, such as a service used without TLS. */
+  warnings?: readonly string[];
+  /** When given, the `/v1` endpoints are registered. */
+  ingest?: IngestDeps;
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({ logger: options.logger ? loggerOptions() : false });
+
+  // Internal errors are logged, never sent to the client.
+  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status >= 500) request.log.error({ err: error });
+    return reply.code(status).send({ error: status === 500 ? "Internal server error" : error.message });
+  });
   const checkers = options.healthCheckers ?? [];
   const timeoutMs = options.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS;
 
@@ -26,8 +38,12 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     };
     const status = approval?.status === "not_approved" ? "down" : report.status;
     if (status !== "ok") void reply.code(503);
-    return { ...report, ...profile, status, service: APP_NAME, version: VERSION };
+    const warnings = options.warnings?.length ? { warnings: options.warnings } : {};
+    return { ...report, ...profile, ...warnings, status, service: APP_NAME, version: VERSION };
   });
+
+  const { ingest } = options;
+  if (ingest) void app.register((scope) => ingestRoutes(scope, ingest), { prefix: "/v1" });
 
   return app;
 }

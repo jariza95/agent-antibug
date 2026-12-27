@@ -1,11 +1,11 @@
-export { buildServer, type BuildServerOptions } from "./server";
+export { authenticate, parseApiKeys, type ApiKey } from "./auth";
 export {
-  createHealthConfigFromEnv,
   httpChecker,
   runHealthChecks,
   tcpChecker,
   type DependencyStatus,
   type HealthChecker,
-  type HealthConfig,
   type HealthReport,
 } from "./health";
+export { ingestRoutes, type IngestDeps } from "./ingest";
+export { buildServer, type BuildServerOptions } from "./server";

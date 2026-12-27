@@ -35,6 +35,11 @@ export class S3Store implements AttachmentStore {
     }
   }
 
+  /** Rejects if the bucket cannot be reached. */
+  async ping(): Promise<void> {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+  }
+
   async put(key: string, data: Uint8Array, mime: string): Promise<void> {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: data, ContentType: mime }));
   }

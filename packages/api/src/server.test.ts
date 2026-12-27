@@ -17,6 +17,13 @@ describe("api server", () => {
     expect(res.json()).toMatchObject({ status: "ok", service: "agent-antibug", dependencies: {} });
   });
 
+  it("GET /health shows configuration warnings", async () => {
+    const warnings = ["REDIS_URL points to another host without TLS: use rediss://"];
+    const res = await buildServer({ warnings }).inject({ method: "GET", url: "/health" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: "ok", warnings });
+  });
+
   it("a non-existent route responds 404", async () => {
     const res = await buildServer().inject({ method: "GET", url: "/nope" });
     expect(res.statusCode).toBe(404);

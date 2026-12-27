@@ -93,34 +93,3 @@ export function httpChecker(name: string, url: string): HealthChecker {
     },
   };
 }
-
-function hostPort(raw: string, defaultPort: number): { host: string; port: number } {
-  const url = new URL(raw.includes("://") ? raw : `tcp://${raw}`);
-  return { host: url.hostname, port: url.port ? Number(url.port) : defaultPort };
-}
-
-export interface HealthConfig {
-  checkers: HealthChecker[];
-  timeoutMs: number;
-}
-
-/**
- * Default checks, configurable through the environment:
- * DATABASE_URL, REDIS_URL, MINIO_URL, LITELLM_URL and HEALTH_TIMEOUT_MS.
- */
-export function createHealthConfigFromEnv(env: NodeJS.ProcessEnv = process.env): HealthConfig {
-  const pg = hostPort(env["DATABASE_URL"] ?? "postgres://localhost:5432", 5432);
-  const redis = hostPort(env["REDIS_URL"] ?? "redis://localhost:6379", 6379);
-  const minio = (env["MINIO_URL"] ?? "http://localhost:9000").replace(/\/+$/, "");
-  const litellm = (env["LITELLM_URL"] ?? "http://localhost:4000").replace(/\/+$/, "");
-  const parsed = Number(env["HEALTH_TIMEOUT_MS"]);
-  return {
-    timeoutMs: Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_HEALTH_TIMEOUT_MS,
-    checkers: [
-      tcpChecker("postgres", pg.host, pg.port),
-      tcpChecker("redis", redis.host, redis.port),
-      httpChecker("minio", `${minio}/minio/health/live`),
-      httpChecker("litellm", `${litellm}/health/liveliness`),
-    ],
-  };
-}

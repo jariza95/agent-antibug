@@ -22,6 +22,7 @@ You need Node.js 20.19 or later and pnpm 10.
    pnpm lint
    pnpm typecheck
    pnpm test
+   pnpm test:int   # needs Docker; for changes to the API, the worker or storage
    ```
 
 5. In the PR, describe what changes, why, and how you tested it. Link the issue it resolves.

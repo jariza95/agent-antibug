@@ -22,6 +22,23 @@
 
 name: antibug
 
+# What `api` and `worker` share.
+x-app-env: &app-env
+  NODE_ENV: production
+  # /health stays unhealthy, and no report is processed, until this file exists and is approved.
+  ANTIBUG_PROFILE: /app/profile/system-profile.yaml
+  DATABASE_URL: postgres://antibug:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/antibug
+  REDIS_URL: redis://:${REDIS_PASSWORD:?define REDIS_PASSWORD}@redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: antibug-attachments
+  # Only for the bundled MinIO: an external bucket has to exist already.
+  S3_CREATE_BUCKET: "true"
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-antibug}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?define MINIO_ROOT_PASSWORD}
+  LITELLM_URL: http://litellm:4000
+  EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+  ANTIBUG_DATA_KEY: ${ANTIBUG_DATA_KEY:?define ANTIBUG_DATA_KEY}
+
 services:
   api:
     build:
@@ -35,24 +52,12 @@ services:
       # A folder, not a file, so that starting without a profile does not fail.
       - ${ANTIBUG_PROFILE_DIR:-./profile}:/app/profile:ro
     environment:
-      NODE_ENV: production
+      <<: *app-env
       PORT: "8080"
       HOST: 0.0.0.0
-      # /health stays unhealthy until this file exists and is approved.
-      ANTIBUG_PROFILE: /app/profile/system-profile.yaml
-      DATABASE_URL: postgres://antibug:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/antibug
-      REDIS_URL: redis://:${REDIS_PASSWORD:?define REDIS_PASSWORD}@redis:6379
-      MINIO_URL: http://minio:9000
-      MINIO_BUCKET: antibug-attachments
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-antibug}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?define MINIO_ROOT_PASSWORD}
-      LITELLM_URL: http://litellm:4000
-      LITELLM_API_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
-      DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
-      DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
-      DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
-      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
-      ANTIBUG_DATA_KEY: ${ANTIBUG_DATA_KEY:?define ANTIBUG_DATA_KEY}
+      # name:secret pairs, separated by commas. Without any, /v1 rejects every request.
+      ANTIBUG_API_KEYS: ${ANTIBUG_API_KEYS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
     healthcheck:
       # Liveness: it is enough that the process responds (/health returns 503 if a dependency is down).
       test:
@@ -81,6 +86,49 @@ services:
       - public
       - internal
       - egress # outbound webhooks and the Slack, GitHub, Sentry... APIs
+
+  # Triages the queued reports. It serves no port.
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/worker.Dockerfile
+    image: antibug/worker:${ANTIBUG_TAG:-latest}
+    restart: unless-stopped
+    volumes:
+      - ${ANTIBUG_PROFILE_DIR:-./profile}:/app/profile:ro
+    environment:
+      <<: *app-env
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
+      LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}
+      PRESIDIO_ANALYZER_URL: http://presidio-analyzer:3000
+      PRESIDIO_ANONYMIZER_URL: http://presidio-anonymizer:3000
+      DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
+      DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
+      DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}
+      # Sets how long to wait for an answer: set it to cuda with the gpu profile.
+      DECIDER_DEVICE: ${DECIDER_DEVICE:-cpu}
+      DECIDER_TIMEOUT_MS: ${DECIDER_TIMEOUT_MS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      litellm:
+        condition: service_started
+      # Without Presidio a report waits minutes for its next attempt.
+      presidio-analyzer:
+        condition: service_healthy
+      presidio-anonymizer:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+      - egress # for an external Decider or data services
 
   postgres:
     image: pgvector/pgvector:pg16

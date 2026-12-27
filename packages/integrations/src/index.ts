@@ -2,3 +2,6 @@
 export * from "./presidio/scrubber";
 export * from "./images/sanitizer";
 export * from "./storage/s3";
+export * from "./checks";
+export * from "./config";
+export * from "./queue";
