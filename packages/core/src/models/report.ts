@@ -48,22 +48,33 @@ export type VisionAnalysis = z.infer<typeof VisionAnalysisSchema>;
 
 export const AttachmentMimeSchema = z.enum(["image/png", "image/jpeg", "image/webp"]);
 
-export const AttachmentSchema = z.object({
+const acceptedAttachment = z.object({
+  status: z.literal("accepted"),
   id: nonEmpty,
   /** Actual type according to magic bytes (R3.1). */
   mime: AttachmentMimeSchema,
+  /** Size, hash and dimensions describe the sanitized file, not the upload. */
   bytes: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/, "sha256 must be 64 hexadecimal characters"),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
-  /** MinIO key of the sanitized file (no EXIF, resized). */
+  /** Object storage key of the sanitized file (no EXIF, resized). */
   storageKey: nonEmpty,
-  status: AttachmentStatusSchema,
-  rejectionReason: z.string().optional(),
   /** Result of the vision node, in English and with PII anonymized (R3.5, R3.7). */
   vision: VisionAnalysisSchema.optional(),
 });
+
+/** Nothing of a rejected file is stored, only why it was refused (R3.2, R3.3). */
+const rejectedAttachment = z.object({
+  status: AttachmentStatusSchema.exclude(["accepted"]),
+  id: nonEmpty,
+  bytes: z.number().int().nonnegative(),
+  rejectionReason: nonEmpty,
+});
+
+export const AttachmentSchema = z.discriminatedUnion("status", [acceptedAttachment, rejectedAttachment]);
 export type Attachment = z.infer<typeof AttachmentSchema>;
+export type AcceptedAttachment = z.infer<typeof acceptedAttachment>;
 
 export const ReportFlagSchema = z.enum([
   "translation_failed",

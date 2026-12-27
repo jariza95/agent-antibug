@@ -35,7 +35,7 @@ describe("classify", () => {
   it("rejects a file that is not an image, whatever its name", async () => {
     const result = await classify(["x", "--profile", profile, "--image", profile]);
     expect(result.code).toBe(1);
-    expect(result.err).toContain("is not a PNG, JPEG or WebP image");
+    expect(result.err).toContain("was rejected: not a PNG, JPEG or WebP image");
     expect(result.engine.requests).toHaveLength(0);
   });
 });

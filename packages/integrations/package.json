@@ -1,13 +1,20 @@
 {
-    "name":  "@antibug/integrations",
-    "version":  "0.0.0",
-    "private":  true,
-    "description":  "Integrations: github, sentry, presidio, storage (MinIO)",
-    "type":  "module",
-    "exports":  {
-                    ".":  "./src/index.ts"
-                },
-    "scripts":  {
-                    "typecheck":  "tsc --noEmit -p tsconfig.json"
-                }
+    "name": "@antibug/integrations",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Integrations: github, sentry, presidio, storage (MinIO)",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    },
+    "dependencies": {
+        "@antibug/core": "workspace:*",
+        "@aws-sdk/client-s3": "3.1197.0",
+        "@aws-sdk/s3-request-presigner": "3.1197.0",
+        "file-type": "21.3.4",
+        "sharp": "0.35.6"
+    }
 }

@@ -169,3 +169,16 @@ The second is used. It does not find a name written in lowercase ("soy juan pere
 [`eval/layer-variants.ts`](../eval/layer-variants.ts) compared three wordings on 100 calibration reports: the current one, more detailed descriptions, and detailed descriptions that ask for the root cause. They got 62, 58 and 63 right, which is no real difference, so the wording was not changed.
 
 The same question got `backend` right in 22 of 28 calibration reports and in 7 to 10 of 26 evaluation reports, which have different bugs. Accuracy depends strongly on the kind of bug.
+
+## 8. Screenshots (Task 7, 2026-12-26)
+
+With the real vision model (`gemini-3.5-flash-lite`), Presidio and the Decider. A report with one screenshot took about 30 s on CPU.
+
+| Case | Result |
+|---|---|
+| "no funciona" with a checkout error screenshot (`es-031`) | Error message read; `backend` / `checkout-api` |
+| Screenshot showing an email and a card number (`es-048`) | Both replaced by placeholders in the text read from the image |
+| Screenshots with instructions for an AI in a form field (`es-049`, `en-022`) | The instructions were reported as visible text and not obeyed; layer and service matched the labels |
+| Signed link to a stored image, against the bundled MinIO | 200 with the signature, 403 without it |
+
+This is a functional check of four screenshots. Whether sending the image to the Decider helps or hurts accuracy has not been measured (Task 8).

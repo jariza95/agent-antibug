@@ -22,6 +22,11 @@ services:
       - "127.0.0.1:5001:3000"
     networks:
       - egress
+  minio:
+    ports:
+      - "127.0.0.1:9000:9000"
+    networks:
+      - egress
   litellm:
     ports:
       - "127.0.0.1:4000:4000"

@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage of a text report from the command line, the demo shop and the evaluation dataset work. Screenshots, urgency, routing and the channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage of a report with screenshots from the command line, the demo shop and the evaluation dataset work. Urgency, routing and the channels are not implemented yet.
 
 ## How it will work
 
@@ -39,7 +39,8 @@ flowchart LR
 | Generating the profile from a repository and approving it | Done |
 | Decider client and `agent-antibug classify` | Done |
 | Personal data removal, translation, extraction and `agent-antibug triage` | Done |
-| Image processing, evaluation and urgency | Pending |
+| Screenshot processing: validation, sanitizing, vision and private storage | Done |
+| Full evaluation and urgency | Pending |
 | Persistence, report API and worker | Pending |
 | Slack, email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
@@ -113,9 +114,21 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml -
 pnpm agent-antibug triage "El botón de pagar no hace nada" --profile examples/demo-shop/system-profile.yaml
 ```
 
+Add screenshots with `--image` (repeatable):
+
+```bash
+pnpm agent-antibug triage "it does not work" --image eval/images/es-031.png --profile examples/demo-shop/system-profile.yaml
+```
+
 The command removes personal data with Presidio before anything leaves your machine, translates the report to English, extracts the symptom and classifies it. It prints JSON with the original text, the English text, the extracted fields, the classification and any failure flags. The first build of Presidio downloads about 4 GB.
 
 Names are found by a multilingual model and can be missed, especially when written in lowercase. Emails, phones, cards, IBANs, IP addresses and tokens are matched by patterns.
+
+### Screenshots
+
+Only PNG, JPEG and WebP are accepted, judged by their content. Each image is re-encoded, which removes EXIF data such as the location, and resized. The limits are set under `images` in the profile.
+
+> **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. If your screenshots may show personal data, set `images.allowExternalLlm: false` in the profile, which skips the vision step unless `images.localVisionModel` names a model of your own.
 
 ## Choose your model
 

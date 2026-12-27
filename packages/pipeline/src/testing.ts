@@ -7,6 +7,8 @@ export interface FakeCall {
   input: string;
   /** Name of the structured output tool, if one was offered. */
   tool: string | undefined;
+  /** Number of images in the first user message. */
+  images: number;
 }
 
 /** A string is a text answer; an object is sent as the structured output tool call. */
@@ -31,6 +33,7 @@ export class FakeLlm extends Model<BaseModelConfig> {
       system: String(options?.systemPrompt ?? ""),
       input: first.text,
       tool: options?.toolSpecs?.[0]?.name,
+      images: messages[0]!.content.filter((block) => block.type === "imageBlock").length,
     };
     this.calls.push(call);
     const reply = this.reply(call);

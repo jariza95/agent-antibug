@@ -1,24 +1,29 @@
-/** Triage Strands Graph: `normalize → pii_original → language → extract → classify` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
   ExtractionSchema,
   type BugReport,
+  type AcceptedAttachment,
   type Classification,
   type Extraction,
   type ReportFlag,
   type SystemProfile,
+  type VisionAnalysis,
 } from "@antibug/core";
 import type { DecisionEngine } from "@antibug/decider";
 import type { PiiScrubber } from "@antibug/integrations";
 import { classify, unclassified } from "./classify";
 import { detectLanguage, detectLocally, toEnglish } from "./language";
 import { asUserReport, DATA_RULE, extractWith } from "./llm";
+import { describeImage, describeScreenshots, scrubVision } from "./vision";
 
 export interface TriageDeps {
   model: Model;
   decider: DecisionEngine;
   pii: PiiScrubber;
+  /** A vision model by its LiteLLM alias. Without it, screenshots are not read. */
+  vision?: (alias: string) => Model;
   /** Failures, without any report content. */
   log?: (node: string, message: string) => void;
 }
@@ -33,8 +38,12 @@ interface Context extends TriageOutcome {
   profile: SystemProfile;
   deps: TriageDeps;
   text: string;
+  /** Sanitized bytes of the accepted attachments, by attachment id. */
+  images: ReadonlyMap<string, Uint8Array>;
   /** Text without personal data. Only this may leave the machine. */
   sanitized?: string;
+  /** What the vision model read, before removing personal data. Must not be used anywhere else. */
+  rawVision: Map<string, VisionAnalysis>;
   failure?: unknown;
 }
 
@@ -43,6 +52,7 @@ const MAX_TEXT = 20_000;
 const EXTRACTION_PROMPT =
   "Extract the facts of a bug report about a software system. Write every field in English, but quote error " +
   "messages as written. Use null or an empty list for anything the report does not say: never guess. " +
+  "The report may include what was read in attached screenshots. " +
   `Keep placeholders such as <PERSON> as they are. ${DATA_RULE}`;
 
 function flag(context: Context, name: ReportFlag, node: string, error: unknown): void {
@@ -69,6 +79,8 @@ const piiOriginal: Step = async (context) => {
 const language: Step = async (context) => {
   const { sanitized, text, profile, deps, report } = context;
   if (sanitized === undefined) return;
+  // A report may consist of screenshots only.
+  if (sanitized === "") return;
   const safe = profile.privacy.translateAfterPii;
   const input = safe ? sanitized : text;
   try {
@@ -91,11 +103,59 @@ const language: Step = async (context) => {
   }
 };
 
+const accepted = (report: BugReport): AcceptedAttachment[] =>
+  report.attachments.filter((a): a is AcceptedAttachment => a.status === "accepted");
+
+const vision: Step = async (context) => {
+  const { sanitized, report, profile, deps, images } = context;
+  const attachments = accepted(report);
+  // With Presidio unavailable the report waits: nothing of it is sent anywhere.
+  if (sanitized === undefined || attachments.length === 0) return;
+  // Without external models allowed, only the configured local one may see the image (R3.6).
+  const alias = profile.images.allowExternalLlm ? "antibug-vision" : profile.images.localVisionModel;
+  if (!alias || !deps.vision) {
+    flag(context, "vision_skipped", "vision", "no vision model may be used");
+    return;
+  }
+  for (const attachment of attachments) {
+    try {
+      const data = images.get(attachment.id);
+      if (!data) throw new Error("the image data is missing");
+      const analysis = await describeImage(deps.vision(alias), alias, attachment, data);
+      if (!analysis) throw new Error("the model output did not fit the schema");
+      context.rawVision.set(attachment.id, analysis);
+    } catch (error) {
+      flag(context, "vision_skipped", "vision", error);
+    }
+  }
+};
+
+const piiVision: Step = async (context) => {
+  const { report, deps, rawVision } = context;
+  if (rawVision.size === 0) return;
+  try {
+    const scrubbed = new Map<string, VisionAnalysis>();
+    for (const [id, analysis] of rawVision) scrubbed.set(id, await scrubVision(deps.pii, analysis));
+    report.attachments = report.attachments.map((a) => {
+      const analysis = scrubbed.get(a.id);
+      return a.status === "accepted" && analysis ? { ...a, vision: analysis } : a;
+    });
+  } catch (error) {
+    flag(context, "pii_unavailable", "pii_vision", error);
+    delete context.sanitized;
+  }
+};
+
+const screenshotsOf = (report: BugReport) =>
+  describeScreenshots(accepted(report).flatMap((a) => (a.vision ? [a.vision] : [])));
+
 const extract: Step = async (context) => {
   const { sanitized, report, deps } = context;
   if (sanitized === undefined) return;
+  const input = [report.textEn ?? sanitized, screenshotsOf(report)].filter(Boolean).join("\n\n");
+  if (!input) return;
   try {
-    context.extraction = await extractWith(deps.model, ExtractionSchema, EXTRACTION_PROMPT, asUserReport(report.textEn ?? sanitized));
+    context.extraction = await extractWith(deps.model, ExtractionSchema, EXTRACTION_PROMPT, asUserReport(input));
     if (!context.extraction) flag(context, "extraction_failed", "extract", "the model output did not fit the schema");
   } catch (error) {
     flag(context, "extraction_failed", "extract", error);
@@ -103,16 +163,26 @@ const extract: Step = async (context) => {
 };
 
 const classifyStep: Step = async (context) => {
-  const { sanitized, report, profile, deps, extraction } = context;
+  const { sanitized, report, profile, deps, extraction, images } = context;
   if (sanitized === undefined) return;
+  const attached = profile.images.sendToDecider
+    ? accepted(report).flatMap((a) => {
+        const data = images.get(a.id);
+        return data ? [{ mime: a.mime, data }] : [];
+      })
+    : [];
   try {
-    context.classification = await classify(deps.decider, profile, { extraction, text: report.textEn ?? sanitized });
+    context.classification = await classify(deps.decider, profile, {
+      extraction,
+      text: report.textEn ?? sanitized,
+      screenshot: screenshotsOf(report),
+      images: attached,
+    });
   } catch (error) {
     flag(context, "classification_failed", "classify", error);
     context.classification = unclassified();
   }
 };
-
 /** A deterministic graph node that works on the context carried in `invocationState`. */
 class StepNode extends Node {
   constructor(
@@ -144,15 +214,24 @@ const STEPS: [id: string, step: Step][] = [
   ["normalize", normalize],
   ["pii_original", piiOriginal],
   ["language", language],
+  ["vision", vision],
+  ["pii_vision", piiVision],
   ["extract", extract],
   ["classify", classifyStep],
 ];
 
-export async function runTriage(report: BugReport, profile: SystemProfile, deps: TriageDeps): Promise<TriageOutcome> {
+export async function runTriage(
+  report: BugReport,
+  profile: SystemProfile,
+  deps: TriageDeps,
+  images: ReadonlyMap<string, Uint8Array> = new Map(),
+): Promise<TriageOutcome> {
   const context: Context = {
     report: { ...report, flags: [...report.flags] },
     profile,
     deps,
+    images,
+    rawVision: new Map(),
     text: "",
     extraction: null,
     classification: null,

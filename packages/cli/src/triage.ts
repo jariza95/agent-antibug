@@ -3,8 +3,9 @@ import type { Command } from "commander";
 import type { BugReport } from "@antibug/core";
 import { createDecisionEngine } from "@antibug/decider";
 import { createPiiScrubber } from "@antibug/integrations";
-import { createChatModel, runTriage, type TriageDeps } from "@antibug/pipeline";
+import { createChatModel, createLlm, runTriage, type TriageDeps } from "@antibug/pipeline";
 import { loadEnvFile } from "./env";
+import { collect, loadImages, rejections } from "./images";
 import { loadProfile } from "./profile";
 import type { CliIo } from "./program";
 
@@ -25,23 +26,29 @@ function cliReport(text: string): BugReport {
 export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps): void {
   program
     .command("triage")
-    .description("remove personal data, translate, extract and classify a report")
+    .description("remove personal data, translate, read screenshots, extract and classify a report")
     .argument("<text>", "report text, in any language")
+    .option("--image <file>", "screenshot (repeatable)", collect, [])
     .option("--profile <file>", "system profile", "system-profile.yaml")
-    .action(async (text: string, options: { profile: string }, command: Command) => {
+    .action(async (text: string, options: { image: string[]; profile: string }, command: Command) => {
       const profile = loadProfile(command, options.profile);
+      const draft = cliReport(text);
+      const images = await loadImages(command, options.image, profile, draft.id);
+      for (const refused of rejections(options.image, images)) io.err(`${refused}\n`);
       let outcome: Awaited<ReturnType<typeof runTriage>>;
       try {
         if (!deps) loadEnvFile();
         outcome = await runTriage(
-          cliReport(text),
+          { ...draft, attachments: images.attachments },
           profile,
           deps ?? {
             model: createChatModel(),
             decider: createDecisionEngine(process.env, (message) => io.err(`${message}\n`)),
             pii: createPiiScrubber(),
+            vision: (alias) => createLlm(alias),
             log: (node, message) => io.err(`${node}: ${message}\n`),
           },
+          images.data,
         );
       } catch (error) {
         return command.error(`Triage failed: ${(error as Error).message}`);
@@ -52,6 +59,12 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
         language: report.language ?? null,
         originalText: report.originalText,
         textEn: report.textEn ?? null,
+        // Storage keys mean nothing here: the command keeps the images in memory only.
+        attachments: report.attachments.map((a) =>
+          a.status === "accepted"
+            ? { status: a.status, mime: a.mime, width: a.width, height: a.height, vision: a.vision ?? null }
+            : { status: a.status, rejectionReason: a.rejectionReason },
+        ),
         extraction,
         classification,
         flags: report.flags,

@@ -1,19 +1,28 @@
 /** The Decider `state` (design.md §6.1) and how its answers become a `Classification`. */
 import type { Classification, Extraction, Layer, ScaleDecision, ScoredDecision, SystemProfile } from "@antibug/core";
-import { triageQuestions, type Answer, type DecisionEngine } from "@antibug/decider";
+import { triageQuestions, type Answer, type DecisionEngine, type DecisionImage } from "@antibug/decider";
 
 export interface ReportForState {
   extraction: Extraction | null;
   /** Sanitized text: English, or the original language with `decider.input: original`. */
   text: string;
+  /** What was read in the screenshots, already sanitized. */
+  screenshot?: string | null;
+  /** Sanitized screenshots, when the profile sends them to the Decider (R3.8). */
+  images?: DecisionImage[];
 }
 
 const present = <T>(object: Record<string, T>): Record<string, T> =>
   Object.fromEntries(
-    Object.entries(object).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)),
+    Object.entries(object).filter(
+      ([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0),
+    ),
   );
 
-export function buildState(profile: SystemProfile, { extraction, text }: ReportForState): Record<string, unknown> {
+export function buildState(
+  profile: SystemProfile,
+  { extraction, text, screenshot }: ReportForState,
+): Record<string, unknown> {
   const fields = extraction && {
     symptom: extraction.symptom,
     expected: extraction.expected,
@@ -25,11 +34,15 @@ export function buildState(profile: SystemProfile, { extraction, text }: ReportF
   const system = profile.project.description;
   // With `original`, the user's words go as they are and the English extraction goes alongside.
   if (profile.decider.input === "original") {
-    return { system, user_report: present({ text, extraction: fields && present(fields) }) };
+    return {
+      system,
+      user_report: present({ text, extraction: fields && present(fields), screenshot_analysis: screenshot }),
+    };
   }
   // The full text goes too: the extracted fields drop cues such as "I can still order", and
   // without them the Decider takes almost every report as blocking (docs/spike-results.md).
-  return { system, user_report: fields ? present({ text, ...fields }) : { symptom: text } };
+  const report = fields ? { text, ...fields } : { symptom: text };
+  return { system, user_report: present({ ...report, screenshot_analysis: screenshot }) };
 }
 
 function choice<T extends string>(answer: Answer | undefined): ScoredDecision<T> {
@@ -55,6 +68,7 @@ export async function classify(
 ): Promise<Classification> {
   const { answers } = await engine.evaluate({
     state: buildState(profile, report),
+    ...(report.images?.length ? { images: report.images } : {}),
     questions: triageQuestions(profile),
   });
   return {

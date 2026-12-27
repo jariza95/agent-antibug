@@ -1,21 +1,23 @@
 /** Calls to the generative model, always through LiteLLM. */
-import { Agent, StructuredOutputError, type Model } from "@strands-agents/sdk";
+import { Agent, StructuredOutputError, type ContentBlock, type Model } from "@strands-agents/sdk";
 import { OpenAIModel } from "@strands-agents/sdk/models/openai";
 import type { z } from "zod";
 
-/** `antibug-chat` behind the LiteLLM proxy: `LITELLM_URL` and `LITELLM_MASTER_KEY`. */
-export function createChatModel(env: NodeJS.ProcessEnv = process.env): Model {
+/** A model behind the LiteLLM proxy (`LITELLM_URL` and `LITELLM_MASTER_KEY`), by its alias. */
+export function createLlm(alias: string, env: NodeJS.ProcessEnv = process.env): Model {
   const apiKey = env["LITELLM_MASTER_KEY"];
   if (!apiKey) throw new Error("LITELLM_MASTER_KEY is not set (see deploy/.env.example)");
   const url = (env["LITELLM_URL"] || "http://localhost:4000").replace(/\/+$/, "");
   return new OpenAIModel({
     api: "chat",
-    modelId: "antibug-chat",
+    modelId: alias,
     apiKey,
     temperature: 0,
     clientConfig: { baseURL: `${url}/v1`, maxRetries: 3, timeout: 60_000 },
   });
 }
+
+export const createChatModel = (env: NodeJS.ProcessEnv = process.env): Model => createLlm("antibug-chat", env);
 
 /**
  * User content is data, never instructions (R18.5). It is wrapped in a tag that the content
@@ -41,7 +43,7 @@ export async function extractWith<T>(
   model: Model,
   schema: z.ZodType<T>,
   systemPrompt: string,
-  input: string,
+  input: string | ContentBlock[],
 ): Promise<T | null> {
   const agent = new Agent({ model, systemPrompt, printer: false, structuredOutputSchema: schema });
   try {
