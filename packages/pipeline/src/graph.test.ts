@@ -71,6 +71,7 @@ describe("triage graph", () => {
     expect(result.report).toMatchObject({ originalText: SPANISH, language: "es", textEn: "The pay button does nothing", flags: [] });
     expect(result.extraction).toEqual(EXTRACTION);
     expect(result.classification).toMatchObject({ layer: { value: "unknown" }, severity: { label: "cosmetic" }, complete: 0 });
+    expect(result.urgency).toMatchObject({ priority: "P4", explanation: expect.stringContaining("unknown service") });
     expect(result.decider.requests[0]!.state).toEqual({
       system: profile.project.description,
       user_report: { text: "The pay button does nothing", symptom: "The pay button does nothing" },
@@ -113,7 +114,7 @@ describe("triage graph", () => {
     expect(result.report.flags).toEqual(["pii_unavailable"]);
     expect(result.model.calls).toHaveLength(0);
     expect(result.decider.requests).toHaveLength(0);
-    expect(result).toMatchObject({ extraction: null, classification: null });
+    expect(result).toMatchObject({ extraction: null, classification: null, urgency: null });
   });
 
   it("flags a failed translation and goes on with the original text", async () => {
@@ -154,6 +155,8 @@ describe("triage graph", () => {
     const result = await run(SPANISH, { decider: broken });
     expect(result.report.flags).toEqual(["classification_failed"]);
     expect(result.classification).toMatchObject({ layer: { value: "unknown", confidence: 0 }, severity: { label: "major" } });
+    // Conservative values still give the incident a priority.
+    expect(result.urgency?.priority).toBe("P3");
   });
 
   it.each([

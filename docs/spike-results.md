@@ -182,3 +182,19 @@ With the real vision model (`gemini-3.5-flash-lite`), Presidio and the Decider. 
 | Signed link to a stored image, against the bundled MinIO | 200 with the signature, 403 without it |
 
 This is a functional check of four screenshots. Whether sending the image to the Decider helps or hurts accuracy has not been measured (Task 8).
+
+## 9. Priorities (Task 9, 2026-12-26)
+
+The urgency formula was checked on the 100 saved results of section 7, without new model calls. The priority computed from the predicted service, severity and blocked was compared with the one computed from the labels.
+
+| Result | Reports |
+|---|---|
+| Same priority | 52 |
+| At most one level apart | 96 |
+| Rated more urgent than from the labels | 34 |
+| Rated less urgent | 14 |
+
+The same run applied to the labels of the whole dataset shows two effects of the formula itself, with the demo profile and a single report:
+
+- **Structure outweighs severity on central services.** Every cosmetic report is P2: a storefront problem gets 39 points from criticality and propagation alone.
+- **A total outage is only P2.** `server_outage` reports name no service, so they get the assumed criticality (3) and no propagation: score 46.9.

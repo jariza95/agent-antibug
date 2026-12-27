@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage of a report with screenshots from the command line, the demo shop and the evaluation dataset work. Urgency, routing and the channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, the API's `/health`, triage and prioritization of a report with screenshots from the command line, the demo shop and the evaluation dataset work. Routing and the channels are not implemented yet.
 
 ## How it will work
 
@@ -40,7 +40,8 @@ flowchart LR
 | Decider client and `agent-antibug classify` | Done |
 | Personal data removal, translation, extraction and `agent-antibug triage` | Done |
 | Screenshot processing: validation, sanitizing, vision and private storage | Done |
-| Full evaluation and urgency | Pending |
+| Urgency from P0 to P4, with an explanation | Done |
+| Full evaluation and calibration | Pending |
 | Persistence, report API and worker | Pending |
 | Slack, email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
@@ -120,9 +121,19 @@ Add screenshots with `--image` (repeatable):
 pnpm agent-antibug triage "it does not work" --image eval/images/es-031.png --profile examples/demo-shop/system-profile.yaml
 ```
 
-The command removes personal data with Presidio before anything leaves your machine, translates the report to English, extracts the symptom and classifies it. It prints JSON with the original text, the English text, the extracted fields, the classification and any failure flags. The first build of Presidio downloads about 4 GB.
+The command removes personal data with Presidio before anything leaves your machine, translates the report to English, extracts the symptom and classifies it. It prints JSON with the original text, the English text, the extracted fields, the classification, the priority and any failure flags. The first build of Presidio downloads about 4 GB.
 
 Names are found by a multilingual model and can be missed, especially when written in lowercase. Emails, phones, cards, IBANs, IP addresses and tokens are matched by patterns.
+
+### Priority
+
+Every report gets a score from 0 to 100 and a level from P0 (most urgent) to P4, computed by code from the profile: severity, criticality of the service, how far its failure spreads, number of reports, whether the user is blocked, errors seen by observability, frustration and known workarounds. No model is involved, and the output says which factors weighed most:
+
+```
+P1 (score 72.2): critical severity (25.0) · checkout-api criticality 5/5 (25.0) · affects 1 dependent service and 1 critical flow (14.0). No workaround.
+```
+
+Weights and cutoffs are under `urgency` in the profile.
 
 ### Screenshots
 

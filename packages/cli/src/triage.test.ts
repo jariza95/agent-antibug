@@ -49,6 +49,7 @@ describe("triage", () => {
       textEn: "The pay button does nothing",
       extraction: { symptom: "The pay button does nothing" },
       classification: { layer: { value: "unknown" } },
+      urgency: { priority: "P4", explanation: expect.stringMatching(/^P4 \(score /) },
       flags: [],
     });
   });

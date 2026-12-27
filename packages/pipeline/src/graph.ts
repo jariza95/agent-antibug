@@ -1,14 +1,17 @@
-/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → urgency` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
+  computeUrgency,
   ExtractionSchema,
+  urgencyInput,
   type BugReport,
   type AcceptedAttachment,
   type Classification,
   type Extraction,
   type ReportFlag,
   type SystemProfile,
+  type UrgencyResult,
   type VisionAnalysis,
 } from "@antibug/core";
 import type { DecisionEngine } from "@antibug/decider";
@@ -32,6 +35,8 @@ export interface TriageOutcome {
   report: BugReport;
   extraction: Extraction | null;
   classification: Classification | null;
+  /** `null` when nothing could be processed. */
+  urgency: UrgencyResult | null;
 }
 
 interface Context extends TriageOutcome {
@@ -183,6 +188,11 @@ const classifyStep: Step = async (context) => {
     context.classification = unclassified();
   }
 };
+/** Deterministic: no model is involved (R6.6). */
+const urgency: Step = async (context) => {
+  if (context.classification) context.urgency = computeUrgency(urgencyInput(context.classification), context.profile);
+};
+
 /** A deterministic graph node that works on the context carried in `invocationState`. */
 class StepNode extends Node {
   constructor(
@@ -218,6 +228,7 @@ const STEPS: [id: string, step: Step][] = [
   ["pii_vision", piiVision],
   ["extract", extract],
   ["classify", classifyStep],
+  ["urgency", urgency],
 ];
 
 export async function runTriage(
@@ -235,6 +246,7 @@ export async function runTriage(
     text: "",
     extraction: null,
     classification: null,
+    urgency: null,
   };
   const graph = new Graph({
     nodes: STEPS.map(([id, step]) => new StepNode(id, step)),
@@ -248,5 +260,6 @@ export async function runTriage(
     const reason = context.failure instanceof Error ? context.failure.message : result.status;
     throw new Error(`triage did not finish: ${reason}`);
   }
-  return { report: context.report, extraction: context.extraction, classification: context.classification };
+  const { extraction, classification, urgency: priority } = context;
+  return { report: context.report, extraction, classification, urgency: priority };
 }

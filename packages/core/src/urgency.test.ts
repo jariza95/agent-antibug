@@ -1,0 +1,130 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { parseProfile } from "./profile/parse";
+import { computeUrgency, PRIORITIES, propagation, urgencyInput, type UrgencyInput } from "./urgency";
+
+const parsed = parseProfile(
+  readFileSync(fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
+);
+if (!parsed.ok) throw new Error("the demo profile must be valid");
+const profile = parsed.profile;
+
+const nothing: UrgencyInput = {
+  serviceId: "unknown",
+  severity: { level: 0, label: "cosmetic" },
+  blocked: [],
+  frustration: [],
+  reportCount: 0,
+};
+const everything: UrgencyInput = {
+  serviceId: "orders-db",
+  severity: { level: 3, label: "critical" },
+  blocked: [1],
+  frustration: [3],
+  reportCount: 50,
+  evidence: { errorRate: 1, events: 312, windowMinutes: 60 },
+};
+
+const factor = (input: UrgencyInput, name: string) => computeUrgency(input, profile).factors.find((f) => f.name === name)!;
+
+const probability = fc.double({ min: 0, max: 1, noNaN: true });
+const level = fc.double({ min: 0, max: 3, noNaN: true });
+const inputs: fc.Arbitrary<UrgencyInput> = fc.record({
+  serviceId: fc.constantFrom(...profile.services.map((s) => s.id), "unknown"),
+  severity: fc.record({ level, label: fc.constant("major") }),
+  blocked: fc.array(probability, { maxLength: 5 }),
+  frustration: fc.array(level, { maxLength: 5 }),
+  reportCount: fc.nat(500),
+  hasWorkaround: fc.boolean(),
+  evidence: fc.record({ errorRate: probability }),
+  isRegression: fc.boolean(),
+});
+const rank = (input: UrgencyInput) => PRIORITIES.indexOf(computeUrgency(input, profile).priority);
+
+describe("computeUrgency", () => {
+  it("spreads a database failure to everything that depends on it (design.md §7.1)", () => {
+    expect(propagation(profile, "orders-db")).toEqual({ radius: 38, dependents: 5, flows: 2 });
+    expect(factor({ ...nothing, serviceId: "orders-db" }, "propagation")).toMatchObject({ raw: 38, normalized: 1 });
+  });
+
+  it("uses the assumed criticality and no propagation for an unknown service (R6.9)", () => {
+    expect(factor(nothing, "criticality")).toMatchObject({ raw: 3, normalized: 0.5 });
+    expect(factor(nothing, "propagation")).toMatchObject({ raw: 0, contribution: 0 });
+    expect(factor({ ...nothing, serviceId: "no-such-service" }, "criticality").raw).toBe(3);
+  });
+
+  it("goes from P4 to P0 between nothing and everything", () => {
+    expect(computeUrgency(nothing, profile)).toMatchObject({ score: 11.9, priority: "P4" });
+    expect(computeUrgency(everything, profile)).toMatchObject({ score: 100, priority: "P0" });
+    expect(computeUrgency({ ...everything, hasWorkaround: true }, profile).score).toBe(90.5);
+    // No evidence is the same as an error rate of 0.
+    const { evidence: _e, ...without } = everything;
+    expect(factor(without, "errorRate").contribution).toBe(0);
+  });
+
+  it("raises a regression one level, but not above P0", () => {
+    expect(computeUrgency({ ...nothing, isRegression: true }, profile).priority).toBe("P3");
+    expect(computeUrgency({ ...everything, isRegression: true }, profile).priority).toBe("P0");
+  });
+
+  it("explains the three largest factors and the workaround", () => {
+    const result = computeUrgency({ ...everything, serviceId: "checkout-api", reportCount: 3 }, profile);
+    expect(result.explanation).toBe(
+      "P0 (score 88.1): critical severity (25.0) · checkout-api criticality 5/5 (25.0) · " +
+        "affects 1 dependent service and 1 critical flow (14.0). Observability: 312 events/60 min. No workaround.",
+    );
+    expect(computeUrgency({ ...nothing, hasWorkaround: true }, profile).explanation).toContain(
+      "unknown service, criticality 3/5 assumed (12.5). Workaround available (-10.0).",
+    );
+  });
+
+  it("uses the most blocked reporter and the median frustration", () => {
+    const input = { ...nothing, blocked: [0.1, 0.9], frustration: [0, 3, 3] };
+    expect(factor(input, "blocked").raw).toBe(0.9);
+    expect(factor(input, "frustration").raw).toBe(3);
+  });
+
+  it("builds the input of a new report from its classification", () => {
+    const scored = { value: "checkout-api", confidence: 1, probabilities: {} };
+    const input = urgencyInput({
+      layer: { ...scored, value: "backend" },
+      service: scored,
+      severity: { level: 2, label: "major", confidence: 1 },
+      frustration: { level: 1, label: "annoyed", confidence: 1 },
+      complete: 1,
+      blocked: 0.8,
+    });
+    expect(input).toMatchObject({ serviceId: "checkout-api", blocked: [0.8], frustration: [1], reportCount: 1 });
+  });
+
+  it("is deterministic and stays within 0 and 100", () => {
+    fc.assert(
+      fc.property(inputs, (input) => {
+        const result = computeUrgency(input, profile);
+        expect(result).toEqual(computeUrgency(structuredClone(input), profile));
+        expect(result.score).toBeGreaterThanOrEqual(0);
+        expect(result.score).toBeLessThanOrEqual(100);
+      }),
+    );
+  });
+
+  it("never lowers the priority when there are more reports (R6.7)", () => {
+    fc.assert(
+      fc.property(inputs, fc.nat(500), (input, more) => {
+        const next = { ...input, reportCount: input.reportCount + more };
+        expect(rank(next)).toBeLessThanOrEqual(rank(input));
+        expect(computeUrgency(next, profile).score).toBeGreaterThanOrEqual(computeUrgency(input, profile).score);
+      }),
+    );
+  });
+
+  it("never lowers the priority when the reporter is more blocked", () => {
+    fc.assert(
+      fc.property(inputs, probability, (input, extra) => {
+        expect(rank({ ...input, blocked: [...input.blocked, extra] })).toBeLessThanOrEqual(rank(input));
+      }),
+    );
+  });
+});

@@ -26,7 +26,7 @@ function cliReport(text: string): BugReport {
 export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps): void {
   program
     .command("triage")
-    .description("remove personal data, translate, read screenshots, extract and classify a report")
+    .description("remove personal data, translate, read screenshots, extract, classify and prioritize a report")
     .argument("<text>", "report text, in any language")
     .option("--image <file>", "screenshot (repeatable)", collect, [])
     .option("--profile <file>", "system profile", "system-profile.yaml")
@@ -53,7 +53,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
       } catch (error) {
         return command.error(`Triage failed: ${(error as Error).message}`);
       }
-      const { report, extraction, classification } = outcome;
+      const { report, extraction, classification, urgency } = outcome;
       const result = {
         reportId: report.id,
         language: report.language ?? null,
@@ -67,6 +67,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
         ),
         extraction,
         classification,
+        urgency,
         flags: report.flags,
       };
       io.out(`${JSON.stringify(result, null, 2)}\n`);
