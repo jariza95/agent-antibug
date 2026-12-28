@@ -96,6 +96,8 @@ const UrgencyConfigSchema = z.strictObject({
     .strictObject({ P0: score.default(75), P1: score.default(55), P2: score.default(35), P3: score.default(20) })
     .prefault({}),
   unknownServiceCriticality: criticality.default(3),
+  /** From this confidence, a `server_outage` counts the highest criticality and propagation. */
+  serverOutageConfidence: ratio.default(0.7),
 });
 export type UrgencyConfig = z.infer<typeof UrgencyConfigSchema>;
 
@@ -129,7 +131,8 @@ const ImagesSchema = z.strictObject({
   maxBytes: positiveInt.default(10_485_760),
   maxCount: positiveInt.default(5),
   maxDimension: positiveInt.default(2048),
-  allowExternalLlm: z.boolean().default(true),
+  /** Off by default: screenshots are sent as they are, personal data in the picture included. */
+  allowExternalLlm: z.boolean().default(false),
   localVisionModel: nonEmpty.optional(),
   sendToDecider: z.boolean().default(true),
 });

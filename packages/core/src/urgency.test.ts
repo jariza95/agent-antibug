@@ -40,23 +40,26 @@ const inputs: fc.Arbitrary<UrgencyInput> = fc.record({
   hasWorkaround: fc.boolean(),
   evidence: fc.record({ errorRate: probability }),
   isRegression: fc.boolean(),
+  outageConfidence: probability,
 });
 const rank = (input: UrgencyInput) => PRIORITIES.indexOf(computeUrgency(input, profile).priority);
 
 describe("computeUrgency", () => {
   it("spreads a database failure to everything that depends on it (design.md §7.1)", () => {
     expect(propagation(profile, "orders-db")).toEqual({ radius: 38, dependents: 5, flows: 2 });
-    expect(factor({ ...nothing, serviceId: "orders-db" }, "propagation")).toMatchObject({ raw: 38, normalized: 1 });
+    const critical = { ...everything, serviceId: "orders-db" };
+    expect(factor(critical, "propagation")).toMatchObject({ raw: 38, normalized: 1 });
   });
 
   it("uses the assumed criticality and no propagation for an unknown service (R6.9)", () => {
-    expect(factor(nothing, "criticality")).toMatchObject({ raw: 3, normalized: 0.5 });
+    const major = { ...nothing, severity: { level: 2, label: "major" } };
+    expect(factor(major, "criticality")).toMatchObject({ raw: 3, normalized: 0.5 });
     expect(factor(nothing, "propagation")).toMatchObject({ raw: 0, contribution: 0 });
     expect(factor({ ...nothing, serviceId: "no-such-service" }, "criticality").raw).toBe(3);
   });
 
   it("goes from P4 to P0 between nothing and everything", () => {
-    expect(computeUrgency(nothing, profile)).toMatchObject({ score: 11.9, priority: "P4" });
+    expect(computeUrgency(nothing, profile)).toMatchObject({ score: 3, priority: "P4" });
     expect(computeUrgency(everything, profile)).toMatchObject({ score: 100, priority: "P0" });
     expect(computeUrgency({ ...everything, hasWorkaround: true }, profile).score).toBe(90.5);
     // No evidence is the same as an error rate of 0.
@@ -76,8 +79,27 @@ describe("computeUrgency", () => {
         "affects 1 dependent service and 1 critical flow (14.0). Observability: 312 events/60 min. No workaround.",
     );
     expect(computeUrgency({ ...nothing, hasWorkaround: true }, profile).explanation).toContain(
-      "unknown service, criticality 3/5 assumed (12.5). Workaround available (-10.0).",
+      "unknown service, criticality 3/5 assumed (3.1). Low severity: criticality and propagation count less. " +
+        "Workaround available (-10.0).",
     );
+  });
+
+  it("does not let an important service raise a cosmetic problem", () => {
+    const at = (level: number) =>
+      computeUrgency({ ...nothing, serviceId: "checkout-api", severity: { level, label: "" }, reportCount: 1 }, profile);
+    expect(at(0)).toMatchObject({ score: 11, priority: "P4" });
+    expect(at(1)).toMatchObject({ score: 32.8, priority: "P3" });
+    // From "major" on, the service counts in full.
+    expect(at(2).factors.find((f) => f.name === "criticality")!.contribution).toBe(25);
+  });
+
+  it("counts a server outage as P0 even if no service was recognized", () => {
+    const down: UrgencyInput = { ...nothing, severity: { level: 3, label: "critical" }, blocked: [1], reportCount: 1 };
+    expect(computeUrgency(down, profile).priority).toBe("P2");
+    expect(computeUrgency({ ...down, outageConfidence: 0.69 }, profile).priority).toBe("P2");
+    const outage = computeUrgency({ ...down, outageConfidence: 0.7 }, profile);
+    expect(outage).toMatchObject({ score: 77.9, priority: "P0" });
+    expect(outage.explanation).toContain("Server outage: criticality and propagation counted in full.");
   });
 
   it("uses the most blocked reporter and the median frustration", () => {
@@ -97,6 +119,7 @@ describe("computeUrgency", () => {
       blocked: 0.8,
     });
     expect(input).toMatchObject({ serviceId: "checkout-api", blocked: [0.8], frustration: [1], reportCount: 1 });
+    expect(input).not.toHaveProperty("outageConfidence");
   });
 
   it("is deterministic and stays within 0 and 100", () => {
@@ -106,6 +129,15 @@ describe("computeUrgency", () => {
         expect(result).toEqual(computeUrgency(structuredClone(input), profile));
         expect(result.score).toBeGreaterThanOrEqual(0);
         expect(result.score).toBeLessThanOrEqual(100);
+      }),
+    );
+  });
+
+  it("never lowers the priority when the severity is higher", () => {
+    fc.assert(
+      fc.property(inputs, level, (input, other) => {
+        const higher = { ...input, severity: { ...input.severity, level: Math.max(input.severity.level, other) } };
+        expect(computeUrgency(higher, profile).score).toBeGreaterThanOrEqual(computeUrgency(input, profile).score);
       }),
     );
   });

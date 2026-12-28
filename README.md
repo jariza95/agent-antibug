@@ -131,13 +131,18 @@ Every report gets a score from 0 to 100 and a level from P0 (most urgent) to P4,
 P1 (score 72.2): critical severity (25.0) · checkout-api criticality 5/5 (25.0) · affects 1 dependent service and 1 critical flow (14.0). No workaround.
 ```
 
-Weights and cutoffs are under `urgency` in the profile.
+Two rules adjust the sum:
+
+- Below "major" severity, the criticality of the service and the spread of its failure count less, so a cosmetic problem does not rise just because of where it is.
+- A report classified as a server outage with a confidence of 0.7 or more counts the highest criticality and spread, even if no service was recognized.
+
+Weights, cutoffs and `serverOutageConfidence` are under `urgency` in the profile.
 
 ### Screenshots
 
 Only PNG, JPEG and WebP are accepted, judged by their content. Each image is re-encoded, which removes EXIF data such as the location, and resized. The limits are set under `images` in the profile.
 
-> **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. If your screenshots may show personal data, set `images.allowExternalLlm: false` in the profile, which skips the vision step unless `images.localVisionModel` names a model of your own.
+> **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. For that reason `images.allowExternalLlm` is `false` by default: the vision step is skipped unless `images.localVisionModel` names a model of your own. Set it to `true` only if your screenshots may leave your machine.
 
 ## Report API
 

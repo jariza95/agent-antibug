@@ -21,6 +21,8 @@ export interface UrgencyInput {
   evidence?: { errorRate: number; events?: number; windowMinutes?: number };
   /** The incident was resolved and has come back (R14.5). */
   isRegression?: boolean;
+  /** Confidence that the layer is `server_outage`; absent when it is classified as another layer. */
+  outageConfidence?: number;
 }
 
 export type FactorName =
@@ -37,7 +39,7 @@ export interface UrgencyFactor {
   name: FactorName;
   /** The value before normalizing, e.g. the number of reports. */
   raw: number;
-  /** From 0 to 1. */
+  /** From 0 to 1. Criticality and propagation are reduced when the severity is low. */
   normalized: number;
   weight: number;
   /** `weight × normalized`; negative for the workaround. */
@@ -56,6 +58,11 @@ export interface UrgencyResult {
 export const PRIORITIES: readonly Priority[] = ["P0", "P1", "P2", "P3", "P4"];
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+
+/** Severity level (major) from which the importance of the service counts in full. */
+const FULL_IMPACT_LEVEL = 2;
+/** Share of it that still counts for a cosmetic problem. */
+const COSMETIC_IMPACT = 0.25;
 
 function median(values: readonly number[]): number {
   if (values.length === 0) return 0;
@@ -79,7 +86,7 @@ export function propagation(profile: SystemProfile, serviceId: string) {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function computeUrgency(input: UrgencyInput, profile: SystemProfile): UrgencyResult {
-  const { weights, caps, cutoffs, unknownServiceCriticality } = profile.urgency;
+  const { weights, caps, cutoffs, unknownServiceCriticality, serverOutageConfidence } = profile.urgency;
   const service = profile.services.find((s) => s.id === input.serviceId);
   const criticality = service?.criticality ?? unknownServiceCriticality;
   const spread = propagation(profile, input.serviceId);
@@ -87,6 +94,10 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
   const blocked = Math.max(0, ...input.blocked);
   const frustration = median(input.frustration);
   const errorRate = input.evidence?.errorRate ?? 0;
+  // With the whole server down, which service was named and how bad it sounded do not matter.
+  const outage = input.outageConfidence !== undefined && input.outageConfidence >= serverOutageConfidence;
+  // A cosmetic problem in an important service is still cosmetic.
+  const impact = COSMETIC_IMPACT + (1 - COSMETIC_IMPACT) * clamp(input.severity.level / FULL_IMPACT_LEVEL);
 
   const factor = (name: FactorName, raw: number, normalized: number): UrgencyFactor => {
     const value = clamp(normalized);
@@ -95,8 +106,8 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
   };
   const factors = [
     factor("severity", input.severity.level, input.severity.level / 3),
-    factor("criticality", criticality, (criticality - 1) / 4),
-    factor("propagation", spread.radius, spread.radius / caps.propagation),
+    factor("criticality", criticality, outage ? 1 : ((criticality - 1) / 4) * impact),
+    factor("propagation", spread.radius, outage ? 1 : clamp(spread.radius / caps.propagation) * impact),
     factor("reports", reportCount, Math.log1p(reportCount) / Math.log1p(caps.reports)),
     factor("blocked", blocked, blocked),
     factor("errorRate", errorRate, errorRate),
@@ -114,10 +125,14 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
 
   const phrases: Record<FactorName, string> = {
     severity: `${input.severity.label} severity`,
-    criticality: service
-      ? `${service.id} criticality ${criticality}/5`
-      : `unknown service, criticality ${criticality}/5 assumed`,
-    propagation: `affects ${plural(spread.dependents, "dependent service")} and ${plural(spread.flows, "critical flow")}`,
+    criticality: outage
+      ? "server outage, highest criticality"
+      : service
+        ? `${service.id} criticality ${criticality}/5`
+        : `unknown service, criticality ${criticality}/5 assumed`,
+    propagation: outage
+      ? "server outage, widest spread"
+      : `affects ${plural(spread.dependents, "dependent service")} and ${plural(spread.flows, "critical flow")}`,
     reports: plural(reportCount, "report"),
     blocked: blocked >= 0.5 ? "user blocked" : "user possibly blocked",
     errorRate: `error rate ${Math.round(clamp(errorRate) * 100)}%`,
@@ -137,6 +152,8 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
     evidence?.events !== undefined
       ? `Observability: ${plural(evidence.events, "event")}${evidence.windowMinutes ? `/${evidence.windowMinutes} min` : ""}.`
       : "",
+    outage ? "Server outage: criticality and propagation counted in full." : "",
+    !outage && impact < 1 ? "Low severity: criticality and propagation count less." : "",
     input.hasWorkaround ? `Workaround available (${workaround.contribution.toFixed(1)}).` : "No workaround.",
     input.isRegression ? "Raised one level: regression." : "",
   ]
@@ -154,5 +171,6 @@ export function urgencyInput(classification: Classification): UrgencyInput {
     blocked: [classification.blocked],
     frustration: [classification.frustration.level],
     reportCount: 1,
+    ...(classification.layer.value === "server_outage" ? { outageConfidence: classification.layer.confidence } : {}),
   };
 }

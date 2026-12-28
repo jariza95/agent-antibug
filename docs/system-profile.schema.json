@@ -374,6 +374,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 5
+        },
+        "serverOutageConfidence": {
+          "default": 0.7,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       },
       "additionalProperties": false
@@ -514,7 +520,7 @@
           "maximum": 9007199254740991
         },
         "allowExternalLlm": {
-          "default": true,
+          "default": false,
           "type": "boolean"
         },
         "localVisionModel": {

@@ -54,6 +54,11 @@ describe("profile schema", () => {
     expect(result.profile.criticalFlows).toEqual([]);
   });
 
+  it("does not send screenshots to external models unless the profile allows it", () => {
+    const result = parseProfile(stringify(profile()));
+    expect(result.ok && result.profile.images.allowExternalLlm).toBe(false);
+  });
+
   it("rejects cycles", () => {
     const cycle = [service("a", ["b"]), service("b", ["c"]), service("c", ["a"])];
     expect(validate(profile({ services: cycle }))).toEqual(["services[0].dependsOn: dependency cycle: a → b → c → a"]);
