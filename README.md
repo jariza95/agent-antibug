@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, the demo shop and the evaluation dataset work. Routing, GitHub Issues and the other channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, routing to GitHub Issues and alerts, the demo shop and the evaluation dataset work. The fix agent, deduplication and the other channels are not implemented yet.
 
 ## How it will work
 
@@ -44,7 +44,8 @@ flowchart LR
 | Full evaluation and calibration | Pending |
 | Persistence, report API and worker | Done |
 | Slack, with follow-up questions | Done; not yet tried against a real workspace |
-| Email, Discord and GitHub Issues | Pending |
+| Routing, GitHub Issues and alerts | Done; not yet tried against real GitHub |
+| Email and Discord | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
@@ -196,7 +197,7 @@ curl -H "Authorization: Bearer $KEY" localhost:8080/v1/incidents/<id>     # prio
 - The key can also go in an `X-API-Key` header. Each key only sees its own reports and incidents.
 - A key may make 60 requests per minute (`RATE_LIMIT_PER_MINUTE`).
 - The original text and the reporter are encrypted in the database and are not returned by the API.
-- A report is `queued`, then `triaged` or `failed`. While Presidio is down, nothing is sent anywhere and the report is retried for about two hours. If the Decider is still down on the third attempt, the report is triaged with cautious values and flagged.
+- A report is `queued`, then `triaged` or `failed` (`awaiting_info` while a Slack reporter is asked for details). While Presidio is down, nothing is sent anywhere and the report is retried for about two hours. If the Decider is still down on the third attempt, the report is triaged with cautious values and flagged.
 - Jobs that give up are kept in a dead letter queue (`dead`, with the Redis prefix `antibug`).
 - Every question asked to the Decider is logged with its answer.
 
@@ -216,6 +217,32 @@ Messages in a Slack channel become reports. The bot acknowledges each one in its
 - It never waits for an answer when the report is P0 or points to a server or infrastructure failure.
 - A report counts as vague when the Decider's "complete" answer is below `thresholds.complete`.
 - Replies that arrive after the triage has finished are stored, but do not change it yet.
+
+## Routing
+
+Code decides who handles each incident; the first rule that matches wins, and the decision is stored with its reason:
+
+| Route | When |
+|---|---|
+| Ask the reporter | The report is incomplete and there is a way to answer (Slack). |
+| Page | P0, a server outage or an infrastructure problem. An alert goes to `routing.pageChannel`. |
+| Person | Database or architecture, a failed step, missing information, confidence below `thresholds.aiFixConfidence`, P1, or a service without automatic fixes. |
+| AI fix | A confident frontend or backend problem, P2 to P4, in a service that allows it. The fix agent does not exist yet: the job is only queued. |
+
+`routing.extraRules` in the profile can add rules that send to a person or page, never one that reaches the AI. Incidents with a confidence below `thresholds.reviewQueue` are marked for review.
+
+## GitHub Issues
+
+Every incident becomes an issue in the repository of its service, labeled `antibug`, `layer:…`, `service:…` and `priority:…`. It has the summary, steps, environment, what the screenshots show, and why it got its priority and route. Images and the original text are never sent, and everything taken from a report goes in code blocks, so it cannot mention people or embed links.
+
+1. [Create a GitHub App](https://github.com/settings/apps/new) with the repository permissions **Issues: read and write** and **Metadata: read-only**, without a webhook, and install it in your repositories.
+2. Generate a private key and set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` in `deploy/.env`, with the key in one line and `\n` for each line break.
+3. Set `repo.fullName` of each service in the profile, and approve it again.
+
+- Owners that are users (`@ana`) are assigned. Teams (`@org/team`) are only mentioned, since GitHub cannot assign them.
+- If GitHub fails, the incident waits as `sync_pending` and is tried again every 10 minutes. Rate limits are respected.
+- An alert names the owners by their GitHub handle; it does not mention them in Slack.
+- The issue links to `<project.dashboardUrl>/incidents/<id>`. The dashboard does not exist yet.
 
 ## Choose your model
 

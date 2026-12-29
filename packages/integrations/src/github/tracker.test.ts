@@ -1,0 +1,113 @@
+import { generateKeyPairSync } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { IssueContent } from "@antibug/core";
+import { createIssueTracker, GitHubIssueTracker, RateLimitedError } from "./tracker";
+
+const { privateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs1", format: "pem" },
+});
+
+const issue: IssueContent = {
+  repo: "demo/shop",
+  title: "Paying fails",
+  body: "<!-- antibug:incident:1 -->\nbody",
+  labels: ["antibug", "priority:P1"],
+  assignees: ["ana"],
+  marker: "<!-- antibug:incident:1 -->",
+};
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+  auth: string;
+}
+
+type Reply = [status: number, body: unknown, headers?: Record<string, string>];
+
+/** GitHub's REST API, as far as the tracker uses it. */
+function github(overrides: Record<string, Reply> = {}) {
+  const calls: Call[] = [];
+  const routes: Record<string, Reply> = {
+    "GET /repos/demo/shop/installation": [200, { id: 7 }],
+    "POST /app/installations/7/access_tokens": [201, { token: "installation-token", expires_at: "2099-01-01T00:00:00Z" }],
+    "GET /repos/demo/shop/issues": [200, []],
+    "POST /repos/demo/shop/labels": [201, {}],
+    "POST /repos/demo/shop/issues": [201, { number: 42, html_url: "https://github.com/demo/shop/issues/42" }],
+    ...overrides,
+  };
+  const fetchFake = (async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(input);
+    const method = init?.method ?? "GET";
+    const headers = new Headers(init?.headers);
+    calls.push({
+      method,
+      path: url.pathname,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      auth: headers.get("authorization") ?? "",
+    });
+    const [status, body, extra] = routes[`${method} ${url.pathname}`] ?? [404, { message: "Not Found" }];
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...extra } });
+  }) as typeof fetch;
+  return { calls, tracker: new GitHubIssueTracker({ appId: "1", privateKey, fetch: fetchFake }) };
+}
+
+describe("GitHubIssueTracker", () => {
+  it("creates the labels and the issue as the installation of the repository", async () => {
+    const { tracker, calls } = github();
+    expect(await tracker.upsertIssue(issue)).toEqual({ repo: "demo/shop", number: 42, url: "https://github.com/demo/shop/issues/42" });
+    const created = calls.find((c) => c.method === "POST" && c.path === "/repos/demo/shop/issues")!;
+    expect(created.body).toEqual({ title: issue.title, body: issue.body, labels: issue.labels, assignees: ["ana"] });
+    expect(created.auth).toBe("token installation-token");
+    // The app authenticates itself with a signed token to find its installation.
+    expect(calls[0]!.auth).toMatch(/^bearer ey/i);
+    expect(calls.filter((c) => c.path.endsWith("/labels")).map((c) => (c.body as { name: string }).name)).toEqual(issue.labels);
+  });
+
+  it("returns the issue already opened for the incident instead of a second one", async () => {
+    const { tracker, calls } = github({
+      "GET /repos/demo/shop/issues": [200, [{ number: 9, html_url: "u", body: `text ${issue.marker}` }]],
+    });
+    expect(await tracker.upsertIssue(issue)).toMatchObject({ number: 9 });
+    expect(calls.some((c) => c.method === "POST" && c.path.startsWith("/repos/"))).toBe(false);
+  });
+
+  it("goes on when a label already exists", async () => {
+    const { tracker } = github({ "POST /repos/demo/shop/labels": [422, { message: "Validation Failed" }] });
+    expect(await tracker.upsertIssue(issue)).toMatchObject({ number: 42 });
+  });
+
+  it.each<[string, Reply, number]>([
+    ["retry-after", [403, { message: "secondary rate limit" }, { "retry-after": "30" }], 30_000],
+    ["a bare 429", [429, { message: "slow down" }], 60_000],
+  ])("says how long to wait with %s", async (_name, reply, wait) => {
+    const { tracker } = github({ "POST /repos/demo/shop/issues": reply });
+    const error = await tracker.upsertIssue(issue).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect((error as RateLimitedError).retryAfterMs).toBe(wait);
+  });
+
+  it("waits until the quota resets", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 100);
+    const { tracker } = github({
+      "GET /repos/demo/shop/installation": [403, {}, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset }],
+    });
+    const error = (await tracker.upsertIssue(issue).catch((e: unknown) => e)) as RateLimitedError;
+    expect(error.retryAfterMs).toBeGreaterThan(90_000);
+  });
+
+  it.each([403, 404, 500])("fails on any other %i", async (status) => {
+    const { tracker } = github({ "POST /repos/demo/shop/issues": [status, { message: "no" }] });
+    const error = await tracker.upsertIssue(issue).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(RateLimitedError);
+    expect(error).toMatchObject({ status });
+  });
+
+  it("is optional, but needs both settings", () => {
+    expect(createIssueTracker({})).toBeNull();
+    expect(() => createIssueTracker({ GITHUB_APP_ID: "1" })).toThrow(/both/);
+    expect(createIssueTracker({ GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: privateKey.replace(/\n/g, "\\n") })).not.toBeNull();
+  });
+});

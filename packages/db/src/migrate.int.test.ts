@@ -22,7 +22,7 @@ afterAll(async () => {
 describe("migrate", () => {
   it("applies each migration once, also when api and worker start together", async () => {
     const results = await Promise.all([migrate(pool), migrate(pool)]);
-    expect(results.flat()).toEqual(["001_initial.sql", "002_follow_ups.sql"]);
+    expect(results.flat()).toEqual(["001_initial.sql", "002_follow_ups.sql", "003_incident_actions.sql"]);
     expect(await migrate(pool)).toEqual([]);
   });
 

@@ -178,6 +178,8 @@ export class SlackAdapter implements ChannelAdapter {
 
   async reply(channel: Channel, message: OutboundMessage): Promise<void> {
     if (!this.client) throw new Error("SLACK_BOT_TOKEN is not set");
-    await this.client.chat.postMessage({ channel: channel.channelId, thread_ts: channel.threadId, text: escape(message.text) });
+    // Alerts have no thread: they are new messages in their channel.
+    const thread = channel.threadId ? { thread_ts: channel.threadId } : {};
+    await this.client.chat.postMessage({ channel: channel.channelId, ...thread, text: escape(message.text) });
   }
 }

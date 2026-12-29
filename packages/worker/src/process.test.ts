@@ -74,6 +74,7 @@ function setup(options: Options = {}) {
   const sent: [OutboxJob, string][] = [];
   const timeouts: [TriageJob, number][] = [];
   const stored: string[] = [];
+  const acted: string[] = [];
   const current = structuredClone(report);
   const sourceIds: string[] = [];
   const adapter = {
@@ -100,6 +101,7 @@ function setup(options: Options = {}) {
     },
     storage: { get: async () => PNG, put: async (key) => void stored.push(key) },
     queue: {
+      act: async (incidentId) => void acted.push(incidentId),
       notify: async (job, key) => void sent.push([job, key]),
       enqueue: async (reportId, extra, delay) => void timeouts.push([{ reportId, ...extra }, delay!]),
     },
@@ -112,18 +114,20 @@ function setup(options: Options = {}) {
     },
   };
   const run = (attempt = 1, job: Partial<TriageJob> = {}) => processReport({ reportId: "r1", ...job }, attempt, profile, deps);
-  return { deps, saved, sent, timeouts, stored, current, run };
+  return { deps, saved, sent, timeouts, stored, acted, current, run };
 }
 
 describe("processReport", () => {
   it("saves the triage with its versions and every question asked to the Decider", async () => {
     const decider = new FakeDecisionEngine(completeness(0.9));
-    const { run, saved } = setup({ decider });
+    const { run, saved, acted } = setup({ decider });
     expect(await run()).toEqual({ status: "done", incidentId: "incident-1" });
+    expect(acted).toEqual(["incident-1"]);
     expect(saved[0]).toMatchObject({
       status: "triaged",
       followUpRounds: 0,
       route: { route: "human" },
+      needsReview: false,
       versions: { deciderModel: "fake", llmModel: "test-llm", profileHash: profile.approved?.hash ?? "" },
     });
     const asked = decider.requests.flatMap((r) => Object.keys(r.questions));

@@ -18,10 +18,10 @@ export function createOutboxWorker({ connection, store, channels, log }: OutboxW
     OUTBOX_QUEUE,
     async (job) => {
       const { reportId, kind, text } = job.data;
-      const loaded = await store.loadReport(reportId);
-      const adapter = loaded && channels.get(loaded.report.channel.kind);
-      if (!loaded || !adapter) return;
-      await adapter.reply(loaded.report.channel, { kind, text });
+      const channel = job.data.channel ?? (await store.loadReport(reportId))?.report.channel;
+      const adapter = channel && channels.get(channel.kind);
+      if (!channel || !adapter) return;
+      await adapter.reply(channel, { kind, text });
       log("info", "message sent", { reportId, kind });
     },
     { connection, prefix: QUEUE_PREFIX, concurrency: 4 },

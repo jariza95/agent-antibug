@@ -4,11 +4,15 @@
  */
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
+import type { Channel } from "@antibug/core";
 
 export const QUEUE_PREFIX = "antibug";
 export const TRIAGE_QUEUE = "triage";
 export const DEAD_QUEUE = "dead";
 export const OUTBOX_QUEUE = "outbox";
+export const INCIDENT_QUEUE = "incidents";
+/** Consumed by the fix agent, which does not exist yet (Task 16). */
+export const FIX_QUEUE = "fix";
 
 /**
  * Presidio being down is retried for about two hours (design.md §9): 4, 8, 16, 32 and 64 minutes.
@@ -27,11 +31,17 @@ export interface TriageJob {
   timeoutRound?: number;
 }
 
-/** A message for the reporter, already in their language. */
+/** A message for the reporter, already in their language, or an alert for the team. */
 export interface OutboxJob {
   reportId: string;
-  kind: "ack" | "follow_up" | "triage_summary";
+  kind: "ack" | "follow_up" | "triage_summary" | "page";
   text: string;
+  /** Where to write; by default, the thread of the report. */
+  channel?: Channel;
+}
+
+export interface IncidentJob {
+  incidentId: string;
 }
 
 export interface DeadJob {
@@ -45,6 +55,8 @@ export class TriageQueue {
   private readonly queue: Queue<TriageJob>;
   readonly dead: Queue<DeadJob>;
   private readonly outbox: Queue<OutboxJob>;
+  private readonly incidents: Queue<IncidentJob>;
+  private readonly fixes: Queue<IncidentJob>;
 
   constructor(
     connection: Redis,
@@ -53,6 +65,8 @@ export class TriageQueue {
     this.queue = new Queue<TriageJob>(TRIAGE_QUEUE, { connection, prefix: QUEUE_PREFIX });
     this.dead = new Queue<DeadJob>(DEAD_QUEUE, { connection, prefix: QUEUE_PREFIX });
     this.outbox = new Queue<OutboxJob>(OUTBOX_QUEUE, { connection, prefix: QUEUE_PREFIX });
+    this.incidents = new Queue<IncidentJob>(INCIDENT_QUEUE, { connection, prefix: QUEUE_PREFIX });
+    this.fixes = new Queue<IncidentJob>(FIX_QUEUE, { connection, prefix: QUEUE_PREFIX });
   }
 
   /** Adding the same job again while it exists does nothing. */
@@ -85,7 +99,23 @@ export class TriageQueue {
     });
   }
 
+  /** Runs what follows from the route of an incident. */
+  async act(incidentId: string): Promise<void> {
+    await this.incidents.add(
+      "act",
+      { incidentId },
+      // Finished jobs are removed, so that the incident can be queued again later.
+      { jobId: incidentId, attempts: 6, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true },
+    );
+  }
+
+  async fix(incidentId: string): Promise<void> {
+    await this.fixes.add("fix", { incidentId }, { jobId: incidentId });
+  }
+
   async close(): Promise<void> {
+    await this.incidents.close();
+    await this.fixes.close();
     await this.outbox.close();
     await this.queue.close();
     await this.dead.close();

@@ -30,8 +30,8 @@ export type ParsedInbound =
     };
 
 export interface OutboundMessage {
-  kind: "ack" | "follow_up" | "triage_summary";
-  /** Already in the language of the reporter. */
+  kind: "ack" | "follow_up" | "triage_summary" | "page";
+  /** Already in the language of who reads it. */
   text: string;
 }
 

@@ -257,6 +257,7 @@ describe("from POST /v1/reports to the incident", () => {
       classification: null,
       urgency: null,
       route: null,
+      needsReview: false,
       followUpRounds: 0,
       status: "triaged",
       versions: { profileHash: "", deciderModel: "fake", llmModel: "test-llm", pipeline: "0" },

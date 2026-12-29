@@ -9,6 +9,7 @@ import {
   checkRedis,
   checkStorage,
   createAttachmentStore,
+  createIssueTracker,
   createPiiScrubber,
   createRedis,
   loadServiceConfig,
@@ -17,6 +18,7 @@ import {
   withSecretFiles,
 } from "@antibug/integrations";
 import { createChatModel, createLlm } from "@antibug/pipeline";
+import { createIncidentWorkers } from "./incidents";
 import { createOutboxWorker } from "./outbox";
 import { requireApprovedProfile } from "./profile";
 import { createTriageWorker } from "./worker";
@@ -64,12 +66,20 @@ const worker = createTriageWorker({
   log: (level, message, fields = {}) => logger[level](fields, message),
 });
 const outbox = createOutboxWorker({ connection: redis, store, channels, log: (level, message, fields = {}) => logger[level](fields, message) });
+const tracker = createIssueTracker(env);
+if (!tracker) logger.warn("GitHub is not configured: incidents get no issue");
+const incidentWorkers = await createIncidentWorkers({
+  connection: redis,
+  queue,
+  profile: () => requireApprovedProfile(profilePath),
+  deps: { store, queue, channels, tracker, log: (level, message, fields = {}) => logger[level](fields, message) },
+});
 logger.info("worker waiting for reports");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     // Lets the report being processed finish.
-    void Promise.all([worker.close(), outbox.close()])
+    void Promise.all([worker.close(), outbox.close(), incidentWorkers.close()])
       .then(() => queue.close())
       .then(() => Promise.all([pool.end(), redis.quit()]))
       .finally(() => process.exit(0));

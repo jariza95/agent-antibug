@@ -1,6 +1,6 @@
 /** Triage of one queued report: files, graph, saving and the message to the reporter. */
 import { followUpMessage, summaryMessage, type ChannelRegistry } from "@antibug/channels";
-import { missingFields, VERSION, type SystemProfile } from "@antibug/core";
+import { missingFields, needsReview, VERSION, type SystemProfile } from "@antibug/core";
 import type { Store } from "@antibug/db";
 import { MAX_ATTEMPTS, type AttachmentStore, type TriageJob, type TriageQueue } from "@antibug/integrations";
 import { fromEnglish, runTriage, type TriageDeps } from "@antibug/pipeline";
@@ -14,7 +14,7 @@ const HOUR_MS = 3_600_000;
 export interface ProcessDeps {
   store: Pick<Store, "loadReport" | "saveTriage" | "addAttachments" | "expireFollowUp">;
   storage: Pick<AttachmentStore, "get" | "put">;
-  queue: Pick<TriageQueue, "enqueue" | "notify">;
+  queue: Pick<TriageQueue, "enqueue" | "notify" | "act">;
   /** Channels that can be written to. Reports of other channels get no questions or messages. */
   channels: ChannelRegistry;
   triage: TriageDeps;
@@ -105,6 +105,7 @@ export async function processReport(
     classification: outcome.classification,
     urgency: outcome.urgency,
     route: outcome.route,
+    needsReview: needsReview(outcome.classification, outcome.report.flags, profile),
     status: unavailable ? "failed" : ask ? "awaiting_info" : "triaged",
     followUpRounds: round,
     versions: {
@@ -117,6 +118,8 @@ export async function processReport(
     durationMs: performance.now() - started,
   });
   if (ask) return { status: "awaiting_info" };
+  // If this is lost, the reconciliation job finds the incident.
+  if (incidentId) await deps.queue.act(incidentId);
 
   if (adapter) {
     // With Presidio unavailable nothing may go to the language model: the message stays in English.

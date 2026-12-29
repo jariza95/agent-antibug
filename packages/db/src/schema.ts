@@ -20,6 +20,7 @@ export const incidents = pgTable("incidents", {
   githubRepo: text("github_repo"),
   githubIssue: integer("github_issue"),
   evidence: jsonb("evidence"),
+  needsReview: boolean("needs_review").notNull().default(false),
   embedding: embedding(),
   createdAt: createdAt(),
   updatedAt: time("updated_at").notNull().defaultNow(),

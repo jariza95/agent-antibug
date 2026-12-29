@@ -107,6 +107,10 @@ services:
       PRESIDIO_ANONYMIZER_URL: http://presidio-anonymizer:3000
       # Downloads the files of Slack messages and replies in their threads.
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      # With a GitHub App, incidents become issues.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_API_URL: ${GITHUB_API_URL:-}
       DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
       DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
       DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}

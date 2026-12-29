@@ -1,0 +1,45 @@
+/** What a new incident sets off, according to its route: page alert, fix job and GitHub issue. */
+import type { ChannelRegistry } from "@antibug/channels";
+import { buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
+import type { Store } from "@antibug/db";
+import type { IssueTracker, TriageQueue } from "@antibug/integrations";
+
+export interface ActionDeps {
+  store: Pick<Store, "getIncidentActions" | "recordPage" | "recordIssue">;
+  queue: Pick<TriageQueue, "notify" | "fix">;
+  channels: ChannelRegistry;
+  /** `null` while GitHub is not configured. */
+  tracker: IssueTracker | null;
+  log: (level: "info" | "warn" | "error", message: string, fields?: object) => void;
+}
+
+export async function runIncidentActions(incidentId: string, profile: SystemProfile, deps: ActionDeps): Promise<void> {
+  const incident = await deps.store.getIncidentActions(incidentId);
+  if (!incident) return;
+
+  // The alert goes first: it must not wait for GitHub.
+  if (incident.route.route === "page" && !incident.paged) {
+    const channel = profile.routing.pageChannel;
+    if (!channel || !deps.channels.has(channel.kind)) {
+      deps.log("warn", "nobody was paged: there is no page channel that can be written to", { incidentId });
+    } else {
+      const service = profile.services.find((s) => s.id === incident.serviceId);
+      const text = [
+        `[${incident.urgency.priority}] ${incident.title}`,
+        `Service: ${service?.name ?? "unknown"}. ${incident.route.explanation}`,
+        incident.urgency.explanation,
+        ...(service ? [`Owners: ${service.owners.join(" ")}`] : []),
+      ].join("\n");
+      await deps.queue.notify({ reportId: incident.reportId, kind: "page", text: scrubSecrets(text), channel }, "page");
+      await deps.store.recordPage(incidentId);
+    }
+  }
+
+  if (incident.route.route === "ai_fix") await deps.queue.fix(incidentId);
+
+  if (deps.tracker && !incident.hasIssue) {
+    const issue = await deps.tracker.upsertIssue(buildIssue(incident, profile));
+    await deps.store.recordIssue(incidentId, issue);
+    deps.log("info", "issue created", { incidentId, repo: issue.repo, issue: issue.number });
+  }
+}

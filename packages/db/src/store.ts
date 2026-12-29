@@ -1,5 +1,5 @@
 /** What the API and the worker read and write. */
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { v7 as uuid } from "uuid";
 import type {
@@ -7,6 +7,7 @@ import type {
   BugReport,
   Classification,
   Extraction,
+  IssueInput,
   Priority,
   ReportFlag,
   RoutingDecision,
@@ -43,6 +44,8 @@ export interface TriageRecord {
   classification: Classification | null;
   urgency: UrgencyResult | null;
   route: RoutingDecision | null;
+  /** The classification should be checked by a person. */
+  needsReview: boolean;
   /** `awaiting_info` creates no incident yet: a question is about to be asked. */
   status: Extract<ReportStatus, "awaiting_info" | "triaged" | "failed">;
   /** Rounds of questions, counting the one about to be asked. */
@@ -94,6 +97,14 @@ export interface ReportView extends ReportSummary {
   } | null;
 }
 
+/** An incident as the actions that follow its creation need it. */
+export interface IncidentActions extends IssueInput {
+  /** The first report, whose channel receives nothing from this. */
+  reportId: string;
+  paged: boolean;
+  hasIssue: boolean;
+}
+
 export interface IncidentView {
   id: string;
   status: string;
@@ -102,6 +113,9 @@ export interface IncidentView {
   layer: string;
   priority: Priority;
   urgency: unknown;
+  route: unknown;
+  needsReview: boolean;
+  github: { repo: string; issue: number } | null;
   reportCount: number;
   reportIds: string[];
   createdAt: string;
@@ -344,6 +358,7 @@ export class Store {
           priority: urgency.priority,
           urgency,
           route: record.route,
+          needsReview: record.needsReview,
         });
         await tx.insert(incidentEvents).values({
           id: uuid(),
@@ -448,6 +463,93 @@ export class Store {
     };
   }
 
+  async getIncidentActions(id: string): Promise<IncidentActions | null> {
+    const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id));
+    if (!row || !row.route) return null;
+    const [triage] = await this.db
+      .select()
+      .from(triageResults)
+      .where(eq(triageResults.incidentId, id))
+      .orderBy(asc(triageResults.createdAt))
+      .limit(1);
+    if (!triage) return null;
+    const files = await this.db.select().from(attachments).where(eq(attachments.reportId, triage.reportId)).orderBy(asc(attachments.position));
+    const paged = await this.db
+      .select({ id: incidentEvents.id })
+      .from(incidentEvents)
+      .where(and(eq(incidentEvents.incidentId, id), eq(incidentEvents.type, "paged")))
+      .limit(1);
+    return {
+      incidentId: id,
+      reportId: triage.reportId,
+      title: row.title,
+      serviceId: row.serviceId,
+      layer: row.layer,
+      urgency: row.urgency as UrgencyResult,
+      route: row.route as RoutingDecision,
+      extraction: triage.extraction as Extraction | null,
+      // Already without personal data.
+      screenshots: files.flatMap((f) => (f.vision ? [(f.vision as VisionAnalysis).description] : [])),
+      flags: triage.flags,
+      reportCount: row.reportCount,
+      needsReview: row.needsReview,
+      paged: paged.length > 0,
+      hasIssue: row.githubIssue !== null,
+    };
+  }
+
+  async recordPage(incidentId: string): Promise<void> {
+    await this.db.insert(incidentEvents).values({ id: uuid(), incidentId, type: "paged", actor: "system" });
+  }
+
+  async recordIssue(incidentId: string, issue: { repo: string; number: number; url: string }): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(incidents)
+        .set({
+          githubRepo: issue.repo,
+          githubIssue: issue.number,
+          status: sql`CASE WHEN ${incidents.status} = 'sync_pending' THEN 'open' ELSE ${incidents.status} END`,
+          updatedAt: new Date(),
+        })
+        .where(eq(incidents.id, incidentId));
+      await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "issue_created", after: issue, actor: "system" });
+      await tx.insert(auditLog).values({ id: uuid(), actor: "system", action: "github.issue_created", target: incidentId, metadata: issue });
+    });
+  }
+
+  /** Its issue could not be created; the reconciliation job tries again (R11.7). */
+  async markSyncPending(incidentId: string): Promise<void> {
+    await this.db
+      .update(incidents)
+      .set({ status: "sync_pending", updatedAt: new Date() })
+      .where(and(eq(incidents.id, incidentId), eq(incidents.status, "open"), isNull(incidents.githubIssue)));
+  }
+
+  /**
+   * Incidents whose actions may not have run: waiting for GitHub, or created in the last day and
+   * still without an issue. Only those older than `minAgeMs`, to leave running jobs alone.
+   */
+  async unfinishedIncidents(minAgeMs: number, limit = 50): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: incidents.id })
+      .from(incidents)
+      .where(
+        and(
+          isNull(incidents.githubIssue),
+          isNotNull(incidents.route),
+          lt(incidents.createdAt, new Date(Date.now() - minAgeMs)),
+          or(
+            eq(incidents.status, "sync_pending"),
+            and(eq(incidents.status, "open"), gt(incidents.createdAt, new Date(Date.now() - 86_400_000))),
+          ),
+        ),
+      )
+      .orderBy(asc(incidents.createdAt))
+      .limit(limit);
+    return rows.map((r) => r.id);
+  }
+
   /** `null` unless one of its reports came through this API key. */
   async getIncident(id: string, apiKeyId: string): Promise<IncidentView | null> {
     const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id));
@@ -466,6 +568,9 @@ export class Store {
       layer: row.layer,
       priority: row.priority as Priority,
       urgency: row.urgency,
+      route: row.route,
+      needsReview: row.needsReview,
+      github: row.githubRepo && row.githubIssue ? { repo: row.githubRepo, issue: row.githubIssue } : null,
       reportCount: row.reportCount,
       reportIds: linked.map((r) => r.id),
       createdAt: row.createdAt.toISOString(),

@@ -1,0 +1,105 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { channelRegistry, type ChannelAdapter } from "@antibug/channels";
+import { computeUrgency, parseProfile, type IssueContent, type Route } from "@antibug/core";
+import type { IncidentActions } from "@antibug/db";
+import type { OutboxJob } from "@antibug/integrations";
+import { runIncidentActions, type ActionDeps } from "./actions";
+
+const parsed = parseProfile(
+  readFileSync(fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
+);
+if (!parsed.ok) throw new Error("the demo profile must be valid");
+const profile = parsed.profile;
+
+function setup(route: Route, options: { incident?: Partial<IncidentActions>; noTracker?: boolean; noChannel?: boolean } = {}) {
+  const sent: OutboxJob[] = [];
+  const fixes: string[] = [];
+  const opened: IssueContent[] = [];
+  const recorded: string[] = [];
+  const logs: string[] = [];
+  const incident: IncidentActions = {
+    incidentId: "i1",
+    reportId: "r1",
+    title: "The shop is down",
+    serviceId: "checkout-api",
+    layer: "server_outage",
+    urgency: computeUrgency(
+      { serviceId: "checkout-api", severity: { level: 3, label: "critical" }, blocked: [1], frustration: [], reportCount: 1 },
+      profile,
+    ),
+    route: { route, ruleId: "rule", explanation: "The layer is server_outage." },
+    extraction: null,
+    screenshots: [],
+    flags: [],
+    reportCount: 1,
+    needsReview: false,
+    paged: false,
+    hasIssue: false,
+    ...options.incident,
+  };
+  const deps: ActionDeps = {
+    store: {
+      getIncidentActions: async () => incident,
+      recordPage: async () => void recorded.push("page"),
+      recordIssue: async (_id, issue) => void recorded.push(`issue ${issue.number}`),
+    },
+    queue: { notify: async (job) => void sent.push(job), fix: async (id) => void fixes.push(id) },
+    channels: channelRegistry(options.noChannel ? [] : [{ kind: "slack" } as ChannelAdapter]),
+    tracker: options.noTracker
+      ? null
+      : {
+          upsertIssue: async (issue) => {
+            opened.push(issue);
+            return { repo: issue.repo, number: 5, url: "u" };
+          },
+        },
+    log: (_level, message) => void logs.push(message),
+  };
+  return { run: () => runIncidentActions("i1", profile, deps), sent, fixes, opened, recorded, logs };
+}
+
+describe("runIncidentActions", () => {
+  it("pages the team and opens the issue", async () => {
+    const { run, sent, opened, recorded, fixes } = setup("page");
+    await run();
+    expect(sent).toEqual([
+      { reportId: "r1", kind: "page", channel: profile.routing.pageChannel, text: expect.stringContaining("Owners: @demo/payments") },
+    ]);
+    expect(sent[0]!.text).toMatch(/^\[P[01]\] The shop is down\n/);
+    expect(opened).toHaveLength(1);
+    expect(recorded).toEqual(["page", "issue 5"]);
+    expect(fixes).toEqual([]);
+  });
+
+  it("opens only the issue for a case for a person", async () => {
+    const { run, sent, fixes, recorded } = setup("human");
+    await run();
+    expect(sent).toEqual([]);
+    expect(fixes).toEqual([]);
+    expect(recorded).toEqual(["issue 5"]);
+  });
+
+  it("also queues the fix for the AI", async () => {
+    const { run, fixes, recorded } = setup("ai_fix");
+    await run();
+    expect(fixes).toEqual(["i1"]);
+    expect(recorded).toEqual(["issue 5"]);
+  });
+
+  it("does not repeat what was already done", async () => {
+    const { run, sent, opened } = setup("page", { incident: { paged: true, hasIssue: true } });
+    await run();
+    expect(sent).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it("works without GitHub, and says when nobody could be paged", async () => {
+    const { run, opened, logs, recorded } = setup("page", { noTracker: true, noChannel: true });
+    await run();
+    expect(opened).toEqual([]);
+    expect(recorded).toEqual([]);
+    expect(logs[0]).toContain("nobody was paged");
+  });
+});
