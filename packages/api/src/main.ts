@@ -9,6 +9,7 @@ import {
   TriageQueue,
   withSecretFiles,
 } from "@antibug/integrations";
+import { SlackAdapter } from "@antibug/channels";
 import { createPool, createStore, migrate } from "@antibug/db";
 import { parseApiKeys } from "./auth";
 import { httpChecker } from "./health";
@@ -34,8 +35,16 @@ const queue = new TriageQueue(redis);
 const litellm = (env["LITELLM_URL"] || "http://localhost:4000").replace(/\/+$/, "");
 const rateLimit = Number(env["RATE_LIMIT_PER_MINUTE"]);
 
+const store = createStore(pool, config.ANTIBUG_DATA_KEY);
+// Slack is received only when its signing secret is set.
+const signingSecret = env["SLACK_SIGNING_SECRET"];
+const slackChannels = (env["SLACK_CHANNELS"] ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+
 const app = buildServer({
   logger: true,
+  webhooks: signingSecret
+    ? [{ adapter: new SlackAdapter({ signingSecret }), store, queue, profile: () => readApproval(profilePath), channels: slackChannels }]
+    : [],
   healthCheckers: [
     { name: "postgres", check: async () => void (await pool.query("SELECT 1")) },
     { name: "redis", check: async () => void (await redis.ping()) },
@@ -46,7 +55,7 @@ const app = buildServer({
   profileStatus: () => readApproval(profilePath),
   warnings,
   ingest: {
-    store: createStore(pool, config.ANTIBUG_DATA_KEY),
+    store,
     queue,
     storage,
     profile: () => readApproval(profilePath),

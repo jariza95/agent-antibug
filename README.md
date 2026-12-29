@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line or through the report API, the demo shop and the evaluation dataset work. Routing and the channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, the demo shop and the evaluation dataset work. Routing, GitHub Issues and the other channels are not implemented yet.
 
 ## How it will work
 
@@ -43,7 +43,8 @@ flowchart LR
 | Urgency from P0 to P4, with an explanation | Done |
 | Full evaluation and calibration | Pending |
 | Persistence, report API and worker | Done |
-| Slack, email, Discord and GitHub Issues | Pending |
+| Slack, with follow-up questions | Done; not yet tried against a real workspace |
+| Email, Discord and GitHub Issues | Pending |
 | Deduplication, Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
@@ -199,6 +200,23 @@ curl -H "Authorization: Bearer $KEY" localhost:8080/v1/incidents/<id>     # prio
 - Jobs that give up are kept in a dead letter queue (`dead`, with the Redis prefix `antibug`).
 - Every question asked to the Decider is logged with its answer.
 
+## Slack
+
+Messages in a Slack channel become reports. The bot acknowledges each one in its thread, and after the triage replies there with the priority and the likely area, in the reporter's language. If a report is too vague, it asks for what is missing and triages it again with the answer.
+
+1. [Create a Slack app](https://api.slack.com/apps) with the bot scopes `chat:write`, `files:read`, `channels:history` and `groups:history`, and install it in your workspace.
+2. Put its signing secret and bot token in `deploy/.env` as `SLACK_SIGNING_SECRET` and `SLACK_BOT_TOKEN`, and start the [containers](#deployment-with-docker-compose).
+3. Give Slack a public HTTPS address for your server, through a reverse proxy or a tunnel. Forward only `/webhooks/slack`: nothing else has to be reachable from the internet.
+4. In the app's event subscriptions, set the request URL to `https://<your-address>/webhooks/slack` and subscribe to the bot events `message.channels` and `message.groups`.
+5. Invite the bot to a channel. Set `SLACK_CHANNELS` to a list of channel ids if it should read only some of the channels it is in.
+
+- Only signed requests less than 5 minutes old are accepted.
+- Only the reporter's replies in a thread are added to the report. Messages from bots and edits are ignored.
+- The bot asks at most `followUp.maxRounds` times (2). Without an answer in `followUp.timeoutHours` (24), the report goes on with what there is.
+- It never waits for an answer when the report is P0 or points to a server or infrastructure failure.
+- A report counts as vague when the Decider's "complete" answer is below `thresholds.complete`.
+- Replies that arrive after the triage has finished are stored, but do not change it yet.
+
 ## Choose your model
 
 Antibug talks to models only through [LiteLLM](https://docs.litellm.ai/docs/providers), so you can use any provider it supports, a local server such as Ollama, or any OpenAI-compatible endpoint. Set it in `deploy/.env`:
@@ -253,7 +271,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `eval`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `channels`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `eval`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

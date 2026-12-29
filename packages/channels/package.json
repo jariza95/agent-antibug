@@ -1,13 +1,18 @@
 {
-    "name":  "@antibug/channels",
-    "version":  "0.0.0",
-    "private":  true,
-    "description":  "Channel adapters: slack, email, discord",
-    "type":  "module",
-    "exports":  {
-                    ".":  "./src/index.ts"
-                },
-    "scripts":  {
-                    "typecheck":  "tsc --noEmit -p tsconfig.json"
-                }
+    "name": "@antibug/channels",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Channel adapters: slack, email, discord",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    },
+    "dependencies": {
+        "@antibug/core": "workspace:*",
+        "@slack/web-api": "8.10.0",
+        "zod": "4.6.7"
+    }
 }

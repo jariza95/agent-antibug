@@ -17,6 +17,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=deps --chown=node:node /app/package.json /app/tsconfig.base.json ./
+COPY --from=deps --chown=node:node /app/packages/channels ./packages/channels
 COPY --from=deps --chown=node:node /app/packages/core ./packages/core
 COPY --from=deps --chown=node:node /app/packages/db ./packages/db
 COPY --from=deps --chown=node:node /app/packages/decider ./packages/decider

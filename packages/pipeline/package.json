@@ -15,7 +15,6 @@
         "@antibug/decider": "workspace:*",
         "@antibug/integrations": "workspace:*",
         "@strands-agents/sdk": "1.29.0",
-        "franc": "6.2.0",
         "openai": "6.45.0",
         "zod": "4.6.7"
     }

@@ -1,3 +1,4 @@
-// Placeholder: Channel adapters: slack, email, discord. Implemented in later tasks.
-export {};
-
+/** Channel adapters. */
+export * from "./messages";
+export { plainText, SlackAdapter, type SlackOptions } from "./slack";
+export * from "./types";

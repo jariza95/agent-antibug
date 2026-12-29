@@ -126,8 +126,8 @@ describe("errors with path and line", () => {
   });
 
   it("points to the unknown key", () => {
-    const error = firstError(DEMO.replace("  complete: 0.6", "  complet: 0.6"));
-    expect(error).toMatchObject({ path: "thresholds.complet", line: lineOf("  complete: 0.6"), message: "unknown key" });
+    const error = firstError(DEMO.replace("  complete: 0.2", "  complet: 0.2"));
+    expect(error).toMatchObject({ path: "thresholds.complet", line: lineOf("  complete: 0.2"), message: "unknown key" });
   });
 
   it("points to the containing object for a missing key", () => {

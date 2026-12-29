@@ -58,6 +58,9 @@ services:
       # name:secret pairs, separated by commas. Without any, /v1 rejects every request.
       ANTIBUG_API_KEYS: ${ANTIBUG_API_KEYS:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # With a signing secret, Slack events are received at /webhooks/slack.
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_CHANNELS: ${SLACK_CHANNELS:-}
     healthcheck:
       # Liveness: it is enough that the process responds (/health returns 503 if a dependency is down).
       test:
@@ -102,6 +105,8 @@ services:
       LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}
       PRESIDIO_ANALYZER_URL: http://presidio-analyzer:3000
       PRESIDIO_ANONYMIZER_URL: http://presidio-anonymizer:3000
+      # Downloads the files of Slack messages and replies in their threads.
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
       DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
       DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
       DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}

@@ -110,7 +110,7 @@ criticalFlows:
   - { id: browse, name: Browse catalog, criticality: 3, services: [storefront-web, catalog-api] }
 
 thresholds:
-  complete: 0.6
+  complete: 0.2
   aiFixConfidence: 0.85
   dedup: 0.8
   knownIssue: 0.85

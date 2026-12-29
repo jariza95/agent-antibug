@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { pino } from "pino";
+import { channelRegistry, SlackAdapter } from "@antibug/channels";
 import { loggerOptions } from "@antibug/core";
 import { createPool, createStore, migrate } from "@antibug/db";
 import { createDecisionEngine } from "@antibug/decider";
@@ -16,6 +17,7 @@ import {
   withSecretFiles,
 } from "@antibug/integrations";
 import { createChatModel, createLlm } from "@antibug/pipeline";
+import { createOutboxWorker } from "./outbox";
 import { requireApprovedProfile } from "./profile";
 import { createTriageWorker } from "./worker";
 
@@ -38,6 +40,9 @@ for (const warning of [...tlsWarnings(config), ...(redisWarning ? [redisWarning]
 
 const store = createStore(pool, config.ANTIBUG_DATA_KEY);
 const queue = new TriageQueue(redis);
+const botToken = env["SLACK_BOT_TOKEN"];
+const channels = channelRegistry(botToken ? [new SlackAdapter({ botToken })] : []);
+if (env["SLACK_SIGNING_SECRET"] && !botToken) logger.warn("SLACK_BOT_TOKEN is not set: Slack reports get no files and no replies");
 const worker = createTriageWorker({
   connection: redis,
   queue,
@@ -45,6 +50,8 @@ const worker = createTriageWorker({
   deps: {
     store,
     storage,
+    queue,
+    channels,
     llmModel: env["LLM_CHAT_MODEL"] ? `antibug-chat (${env["LLM_CHAT_MODEL"]})` : "antibug-chat",
     triage: {
       model: createChatModel(env),
@@ -56,13 +63,13 @@ const worker = createTriageWorker({
   },
   log: (level, message, fields = {}) => logger[level](fields, message),
 });
+const outbox = createOutboxWorker({ connection: redis, store, channels, log: (level, message, fields = {}) => logger[level](fields, message) });
 logger.info("worker waiting for reports");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     // Lets the report being processed finish.
-    void worker
-      .close()
+    void Promise.all([worker.close(), outbox.close()])
       .then(() => queue.close())
       .then(() => Promise.all([pool.end(), redis.quit()]))
       .finally(() => process.exit(0));

@@ -65,7 +65,8 @@ export const CriticalFlowSchema = z.strictObject({
 export type CriticalFlow = z.infer<typeof CriticalFlowSchema>;
 
 const ThresholdsSchema = z.strictObject({
-  complete: ratio.default(0.6),
+  /** A report is incomplete below this. Measured in docs/spike-results.md. */
+  complete: ratio.default(0.2),
   aiFixConfidence: ratio.default(0.85),
   dedup: ratio.default(0.8),
   knownIssue: ratio.default(0.85),

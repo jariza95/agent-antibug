@@ -8,6 +8,7 @@ import { Redis } from "ioredis";
 export const QUEUE_PREFIX = "antibug";
 export const TRIAGE_QUEUE = "triage";
 export const DEAD_QUEUE = "dead";
+export const OUTBOX_QUEUE = "outbox";
 
 /**
  * Presidio being down is retried for about two hours (design.md §9): 4, 8, 16, 32 and 64 minutes.
@@ -18,6 +19,19 @@ export const BACKOFF_MS = 4 * 60_000;
 
 export interface TriageJob {
   reportId: string;
+  /** Files of the channel to download before the triage. */
+  files?: { id: string; url: string }[];
+  /** The job comes from this reply of the reporter. */
+  followUpId?: string;
+  /** The job comes from this round of questions going unanswered. */
+  timeoutRound?: number;
+}
+
+/** A message for the reporter, already in their language. */
+export interface OutboxJob {
+  reportId: string;
+  kind: "ack" | "follow_up" | "triage_summary";
+  text: string;
 }
 
 export interface DeadJob {
@@ -30,6 +44,7 @@ export const createRedis = (url: string): Redis => new Redis(url, { maxRetriesPe
 export class TriageQueue {
   private readonly queue: Queue<TriageJob>;
   readonly dead: Queue<DeadJob>;
+  private readonly outbox: Queue<OutboxJob>;
 
   constructor(
     connection: Redis,
@@ -37,15 +52,20 @@ export class TriageQueue {
   ) {
     this.queue = new Queue<TriageJob>(TRIAGE_QUEUE, { connection, prefix: QUEUE_PREFIX });
     this.dead = new Queue<DeadJob>(DEAD_QUEUE, { connection, prefix: QUEUE_PREFIX });
+    this.outbox = new Queue<OutboxJob>(OUTBOX_QUEUE, { connection, prefix: QUEUE_PREFIX });
   }
 
-  /** Adding the same report again while its job exists does nothing. */
-  async enqueue(reportId: string): Promise<void> {
+  /** Adding the same job again while it exists does nothing. */
+  async enqueue(reportId: string, extra: Omit<TriageJob, "reportId"> = {}, delayMs = 0): Promise<void> {
+    const { followUpId, timeoutRound } = extra;
+    // BullMQ does not allow `:` in custom job ids.
+    const jobId = followUpId ? `${reportId}.reply.${followUpId}` : timeoutRound ? `${reportId}.timeout.${timeoutRound}` : reportId;
     await this.queue.add(
       "triage",
-      { reportId },
+      { reportId, ...extra },
       {
-        jobId: reportId,
+        jobId,
+        ...(delayMs > 0 ? { delay: delayMs } : {}),
         attempts: MAX_ATTEMPTS,
         backoff: { type: "exponential", delay: this.backoffMs },
         removeOnComplete: 1000,
@@ -54,7 +74,19 @@ export class TriageQueue {
     );
   }
 
+  /** `key` names the message, so that it is not queued twice. */
+  async notify(job: OutboxJob, key: string): Promise<void> {
+    await this.outbox.add("notify", job, {
+      jobId: `${job.reportId}.${key}`,
+      attempts: 6,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: 1000,
+      removeOnFail: 1000,
+    });
+  }
+
   async close(): Promise<void> {
+    await this.outbox.close();
     await this.queue.close();
     await this.dead.close();
   }

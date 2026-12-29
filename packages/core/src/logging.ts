@@ -31,7 +31,7 @@ function scrub(value: unknown): unknown {
 export function loggerOptions() {
   return {
     redact: {
-      paths: ["req.headers.authorization", 'req.headers["x-api-key"]', "req.headers.cookie", '*.headers["x-slack-signature"]'],
+      paths: ["req.headers.authorization", 'req.headers["x-slack-signature"]', 'req.headers["x-api-key"]', "req.headers.cookie", '*.headers["x-slack-signature"]'],
       censor: "[REDACTED]",
     },
     hooks: {

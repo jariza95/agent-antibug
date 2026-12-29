@@ -238,7 +238,7 @@
       "type": "object",
       "properties": {
         "complete": {
-          "default": 0.6,
+          "default": 0.2,
           "type": "number",
           "minimum": 0,
           "maximum": 1

@@ -1,8 +1,9 @@
-/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → urgency` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → urgency → route` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
   computeUrgency,
+  decideRoute,
   ExtractionSchema,
   urgencyInput,
   type BugReport,
@@ -10,6 +11,7 @@ import {
   type Classification,
   type Extraction,
   type ReportFlag,
+  type RoutingDecision,
   type SystemProfile,
   type UrgencyResult,
   type VisionAnalysis,
@@ -37,11 +39,20 @@ export interface TriageOutcome {
   classification: Classification | null;
   /** `null` when nothing could be processed. */
   urgency: UrgencyResult | null;
+  route: RoutingDecision | null;
+}
+
+export interface Conversation {
+  /** Rounds of questions already asked. */
+  followUpRounds: number;
+  /** Whether questions can be asked through the channel of the report. */
+  canAsk: boolean;
 }
 
 interface Context extends TriageOutcome {
   profile: SystemProfile;
   deps: TriageDeps;
+  conversation: Conversation;
   text: string;
   /** Sanitized bytes of the accepted attachments, by attachment id. */
   images: ReadonlyMap<string, Uint8Array>;
@@ -69,7 +80,9 @@ type Step = (context: Context) => Promise<void>;
 
 const normalize: Step = async (context) => {
   // Control characters other than new lines and tabs carry nothing and can hide text.
-  context.text = context.report.originalText.replace(/(?![\n\t])\p{Cc}/gu, "").trim().slice(0, MAX_TEXT);
+  // The replies of the reporter are part of the report (R8.3).
+  const written = [context.report.originalText, ...context.report.followUps.map((f) => f.originalText)].filter(Boolean).join("\n\n");
+  context.text = written.replace(/(?![\n\t])\p{Cc}/gu, "").trim().slice(0, MAX_TEXT);
 };
 
 const piiOriginal: Step = async (context) => {
@@ -123,6 +136,8 @@ const vision: Step = async (context) => {
     return;
   }
   for (const attachment of attachments) {
+    // Read in an earlier round.
+    if (attachment.vision) continue;
     try {
       const data = images.get(attachment.id);
       if (!data) throw new Error("the image data is missing");
@@ -193,6 +208,18 @@ const urgency: Step = async (context) => {
   if (context.classification) context.urgency = computeUrgency(urgencyInput(context.classification), context.profile);
 };
 
+/** Deterministic too (R7). */
+const route: Step = async (context) => {
+  if (context.sanitized === undefined) return;
+  context.route = decideRoute({
+    classification: context.classification,
+    priority: context.urgency?.priority ?? null,
+    flags: context.report.flags,
+    profile: context.profile,
+    ...context.conversation,
+  });
+};
+
 /** A deterministic graph node that works on the context carried in `invocationState`. */
 class StepNode extends Node {
   constructor(
@@ -229,6 +256,7 @@ const STEPS: [id: string, step: Step][] = [
   ["extract", extract],
   ["classify", classifyStep],
   ["urgency", urgency],
+  ["route", route],
 ];
 
 export async function runTriage(
@@ -236,6 +264,7 @@ export async function runTriage(
   profile: SystemProfile,
   deps: TriageDeps,
   images: ReadonlyMap<string, Uint8Array> = new Map(),
+  conversation: Conversation = { followUpRounds: 0, canAsk: false },
 ): Promise<TriageOutcome> {
   const context: Context = {
     report: { ...report, flags: [...report.flags] },
@@ -247,6 +276,8 @@ export async function runTriage(
     extraction: null,
     classification: null,
     urgency: null,
+    route: null,
+    conversation,
   };
   const graph = new Graph({
     nodes: STEPS.map(([id, step]) => new StepNode(id, step)),
@@ -260,6 +291,6 @@ export async function runTriage(
     const reason = context.failure instanceof Error ? context.failure.message : result.status;
     throw new Error(`triage did not finish: ${reason}`);
   }
-  const { extraction, classification, urgency: priority } = context;
-  return { report: context.report, extraction, classification, urgency: priority };
+  const { extraction, classification, urgency: priority, route: decision } = context;
+  return { report: context.report, extraction, classification, urgency: priority, route: decision };
 }

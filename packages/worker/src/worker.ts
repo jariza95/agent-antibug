@@ -35,7 +35,7 @@ export function createTriageWorker({ connection, queue, profile, deps, log }: Tr
         await job.moveToDelayed(Date.now() + NO_PROFILE_DELAY_MS, token);
         throw new DelayedError();
       }
-      const outcome = await processReport(reportId, job.attemptsMade + 1, approved, deps);
+      const outcome = await processReport(job.data, job.attemptsMade + 1, approved, deps);
       if (outcome.status === "dead") await toDeadQueue(reportId, outcome.reason);
       else log("info", `report ${outcome.status}`, { reportId, ...(outcome.status === "done" ? { incidentId: outcome.incidentId } : {}) });
     },

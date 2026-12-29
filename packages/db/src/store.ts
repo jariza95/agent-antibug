@@ -1,5 +1,5 @@
 /** What the API and the worker read and write. */
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { v7 as uuid } from "uuid";
 import type {
@@ -9,11 +9,12 @@ import type {
   Extraction,
   Priority,
   ReportFlag,
+  RoutingDecision,
   UrgencyResult,
   VisionAnalysis,
 } from "@antibug/core";
 import type { FieldCipher } from "./crypto";
-import { attachments, auditLog, decisionsLog, incidentEvents, incidents, reports, triageResults } from "./schema";
+import { attachments, auditLog, decisionsLog, followUps, incidentEvents, incidents, reports, triageResults } from "./schema";
 
 export type ReportStatus = "queued" | "awaiting_info" | "triaged" | "failed";
 
@@ -41,7 +42,11 @@ export interface TriageRecord {
   extraction: Extraction | null;
   classification: Classification | null;
   urgency: UrgencyResult | null;
-  status: Extract<ReportStatus, "triaged" | "failed">;
+  route: RoutingDecision | null;
+  /** `awaiting_info` creates no incident yet: a question is about to be asked. */
+  status: Extract<ReportStatus, "awaiting_info" | "triaged" | "failed">;
+  /** Rounds of questions, counting the one about to be asked. */
+  followUpRounds: number;
   versions: Versions;
   decisions: Decision[];
   durationMs: number;
@@ -53,6 +58,24 @@ export interface ReportSummary {
   /** API key id for the `api` channel. */
   workspaceId: string;
   channelKind: string;
+}
+
+export interface LoadedReport {
+  report: BugReport;
+  status: ReportStatus;
+  followUpRounds: number;
+  /** Files of the channel already stored. */
+  sourceIds: string[];
+}
+
+export interface ThreadReport extends ReportSummary {
+  reporterExternalId: string;
+}
+
+export interface FollowUp {
+  messageId: string;
+  text: string;
+  receivedAt: string;
 }
 
 export interface ReportView extends ReportSummary {
@@ -90,6 +113,13 @@ const idempotencyKey = (report: BugReport) =>
   `${report.channel.kind}:${report.channel.workspaceId}:${report.channel.messageId}`;
 
 const MAX_TITLE = 200;
+
+function attachmentRow(reportId: string, a: Attachment, position: number, sourceId?: string) {
+  const common = { id: a.id, reportId, position, status: a.status, bytes: a.bytes, sourceId: sourceId ?? null };
+  return a.status === "accepted"
+    ? { ...common, mime: a.mime, sha256: a.sha256, width: a.width, height: a.height, storageKey: a.storageKey }
+    : { ...common, rejectionReason: a.rejectionReason };
+}
 
 export class Store {
   constructor(
@@ -133,29 +163,7 @@ export class Store {
 
       if (report.attachments.length > 0) {
         await tx.insert(attachments).values(
-          report.attachments.map((a, position) =>
-            a.status === "accepted"
-              ? {
-                  id: a.id,
-                  reportId: report.id,
-                  position,
-                  status: a.status,
-                  mime: a.mime,
-                  bytes: a.bytes,
-                  sha256: a.sha256,
-                  width: a.width,
-                  height: a.height,
-                  storageKey: a.storageKey,
-                }
-              : {
-                  id: a.id,
-                  reportId: report.id,
-                  position,
-                  status: a.status,
-                  bytes: a.bytes,
-                  rejectionReason: a.rejectionReason,
-                },
-          ),
+          report.attachments.map((a, position) => attachmentRow(report.id, a, position)),
         );
       }
       await tx.insert(auditLog).values({
@@ -171,7 +179,7 @@ export class Store {
   }
 
   /** The canonical report with its personal data decrypted, for the worker. */
-  async loadReport(id: string): Promise<{ report: BugReport; status: ReportStatus } | null> {
+  async loadReport(id: string): Promise<LoadedReport | null> {
     const [row] = await this.db.select().from(reports).where(eq(reports.id, id));
     if (!row) return null;
     const files = await this.db.select().from(attachments).where(eq(attachments.reportId, id)).orderBy(asc(attachments.position));
@@ -206,10 +214,110 @@ export class Store {
               }
             : { status: a.status as "rejected_type", id: a.id, bytes: a.bytes, rejectionReason: a.rejectionReason! },
       ),
-      followUps: [],
+      followUps: (await this.db.select().from(followUps).where(eq(followUps.reportId, id)).orderBy(asc(followUps.receivedAt))).map(
+        (f) => ({
+          receivedAt: f.receivedAt.toISOString(),
+          originalText: this.cipher.decrypt(f.originalText, "follow_ups.original_text"),
+          attachments: [],
+        }),
+      ),
       flags: row.flags as ReportFlag[],
     };
-    return { report, status: row.status as ReportStatus };
+    return {
+      report,
+      status: row.status as ReportStatus,
+      followUpRounds: row.followUpRounds,
+      sourceIds: files.flatMap((a) => (a.sourceId ? [a.sourceId] : [])),
+    };
+  }
+
+  /** The report that started a thread, to attach the replies to it (R1.8). */
+  async findThread(kind: string, workspaceId: string, channelId: string, threadId: string): Promise<ThreadReport | null> {
+    const [row] = await this.db
+      .select()
+      .from(reports)
+      .where(
+        and(
+          eq(reports.channelKind, kind),
+          eq(reports.workspaceId, workspaceId),
+          eq(reports.channelId, channelId),
+          eq(reports.threadId, threadId),
+        ),
+      )
+      .orderBy(asc(reports.receivedAt))
+      .limit(1);
+    if (!row) return null;
+    return {
+      id: row.id,
+      status: row.status as ReportStatus,
+      workspaceId: row.workspaceId,
+      channelKind: row.channelKind,
+      reporterExternalId: this.cipher.decrypt(row.reporterExternalId, "reports.reporter_external_id"),
+    };
+  }
+
+  /**
+   * Adds a reply to a report, once. A report that was waiting for it goes back to the queue.
+   * Returns the id of the follow-up, also when the message had already been received.
+   */
+  async addFollowUp(reportId: string, followUp: FollowUp): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      const id = uuid();
+      const inserted = await tx
+        .insert(followUps)
+        .values({
+          id,
+          reportId,
+          messageId: followUp.messageId,
+          originalText: this.cipher.encrypt(followUp.text, "follow_ups.original_text"),
+          receivedAt: new Date(followUp.receivedAt),
+        })
+        .onConflictDoNothing()
+        .returning({ id: followUps.id });
+      if (inserted.length === 0) {
+        const [existing] = await tx
+          .select({ id: followUps.id })
+          .from(followUps)
+          .where(and(eq(followUps.reportId, reportId), eq(followUps.messageId, followUp.messageId)));
+        return existing!.id;
+      }
+      await tx.update(reports).set({ status: "queued" }).where(and(eq(reports.id, reportId), eq(reports.status, "awaiting_info")));
+      return id;
+    });
+  }
+
+  /** Files downloaded from a channel. Those already stored are left as they are. */
+  async addAttachments(reportId: string, files: { sourceId: string; attachment: Attachment }[]): Promise<void> {
+    if (files.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      const [{ next } = { next: 0 }] = await tx
+        .select({ next: sql<number>`coalesce(max(${attachments.position}) + 1, 0)::int` })
+        .from(attachments)
+        .where(eq(attachments.reportId, reportId));
+      await tx
+        .insert(attachments)
+        .values(files.map((f, i) => attachmentRow(reportId, f.attachment, next + i, f.sourceId)))
+        .onConflictDoNothing();
+    });
+  }
+
+  /**
+   * The reporter did not answer the given round of questions: marks the report and queues it again.
+   * `false` if it is not waiting for that round any more.
+   */
+  async expireFollowUp(reportId: string, round: number): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(reports).where(eq(reports.id, reportId)).for("update");
+      if (!row || row.followUpRounds !== round) return false;
+      // A retry of the same job finds the report already marked.
+      if (row.status === "queued") return row.flags.includes("follow_up_timeout");
+      if (row.status !== "awaiting_info") return false;
+      await tx
+        .update(reports)
+        .set({ status: "queued", flags: [...row.flags, "follow_up_timeout"] })
+        .where(eq(reports.id, reportId));
+      return true;
+    });
   }
 
   /**
@@ -235,6 +343,7 @@ export class Store {
           layer: classification.layer.value,
           priority: urgency.priority,
           urgency,
+          route: record.route,
         });
         await tx.insert(incidentEvents).values({
           id: uuid(),
@@ -253,6 +362,7 @@ export class Store {
           language: report.language ?? null,
           textEn: report.textEn ?? null,
           flags: report.flags,
+          followUpRounds: record.followUpRounds,
         })
         .where(eq(reports.id, report.id));
 
@@ -270,6 +380,7 @@ export class Store {
         extraction: record.extraction,
         classification,
         urgency,
+        routing: record.route,
         flags: report.flags,
         profileHash: record.versions.profileHash,
         deciderModel: record.versions.deciderModel,

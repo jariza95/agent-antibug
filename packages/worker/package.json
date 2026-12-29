@@ -12,6 +12,7 @@
         "start": "tsx src/main.ts"
     },
     "dependencies": {
+        "@antibug/channels": "workspace:*",
         "@antibug/core": "workspace:*",
         "@antibug/db": "workspace:*",
         "@antibug/decider": "workspace:*",

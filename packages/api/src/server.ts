@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { APP_NAME, loggerOptions, VERSION, type ApprovalCheck } from "@antibug/core";
 import { DEFAULT_HEALTH_TIMEOUT_MS, runHealthChecks, type HealthChecker } from "./health";
 import { ingestRoutes, type IngestDeps } from "./ingest";
+import { webhookRoutes, type WebhookDeps } from "./webhooks";
 
 export interface BuildServerOptions {
   logger?: boolean;
@@ -15,6 +16,8 @@ export interface BuildServerOptions {
   warnings?: readonly string[];
   /** When given, the `/v1` endpoints are registered. */
   ingest?: IngestDeps;
+  /** One `/webhooks/<channel>` endpoint each. */
+  webhooks?: readonly WebhookDeps[];
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
@@ -44,6 +47,9 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   const { ingest } = options;
   if (ingest) void app.register((scope) => ingestRoutes(scope, ingest), { prefix: "/v1" });
+  for (const webhook of options.webhooks ?? []) {
+    void app.register((scope) => webhookRoutes(scope, webhook), { prefix: "/webhooks" });
+  }
 
   return app;
 }

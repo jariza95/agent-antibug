@@ -52,6 +52,7 @@ export const followUps = pgTable("follow_ups", {
   originalText: text("original_text").notNull(),
   textEn: text("text_en"),
   receivedAt: time("received_at").notNull(),
+  messageId: text("message_id").notNull(),
 });
 
 export const attachments = pgTable("attachments", {
@@ -67,6 +68,7 @@ export const attachments = pgTable("attachments", {
   status: text("status").notNull(),
   rejectionReason: text("rejection_reason"),
   vision: jsonb("vision"),
+  sourceId: text("source_id"),
 });
 
 export const triageResults = pgTable("triage_results", {

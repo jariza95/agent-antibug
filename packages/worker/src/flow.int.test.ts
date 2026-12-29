@@ -11,6 +11,7 @@ import { Queue, type Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import { GenericContainer, Wait, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { channelRegistry } from "@antibug/channels";
 import { parseProfile, type SystemProfile } from "@antibug/core";
 import { createPool, createStore, migrate, type Store } from "@antibug/db";
 import { FakeDecisionEngine } from "@antibug/decider";
@@ -125,7 +126,10 @@ beforeAll(async () => {
     profile: requireProfile,
     deps: {
       store,
+      queue,
+      channels: channelRegistry([]),
       storage: {
+        put: (key, data, mime) => storage.put(key, data, mime),
         get: async (key) => {
           if (broken.storage) throw new Error("cannot connect to redis://:s3cretvalue@redis:6379");
           return storage.get(key);
@@ -252,6 +256,8 @@ describe("from POST /v1/reports to the incident", () => {
       extraction: null,
       classification: null,
       urgency: null,
+      route: null,
+      followUpRounds: 0,
       status: "triaged",
       versions: { profileHash: "", deciderModel: "fake", llmModel: "test-llm", pipeline: "0" },
       decisions: [],
