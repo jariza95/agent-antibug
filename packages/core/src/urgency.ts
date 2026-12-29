@@ -2,6 +2,7 @@
  * Urgency of an incident (R6, design.md §7). A pure function of its inputs and the profile:
  * no language model, so that every priority can be explained and tested.
  */
+import type { ObservabilityEvidence } from "./models/evidence";
 import type { IncidentCandidate } from "./models/incident";
 import type { Classification } from "./models/triage";
 import { ServiceGraph } from "./profile/graph";
@@ -19,7 +20,7 @@ export interface UrgencyInput {
   reportCount: number;
   hasWorkaround?: boolean;
   /** From observability (R10). `errorRate` is normalized to 0..1. */
-  evidence?: { errorRate: number; events?: number; windowMinutes?: number };
+  evidence?: { errorRate: number; events?: number; windowMinutes?: number; unavailable?: boolean };
   /** The incident was resolved and has come back (R14.5). */
   isRegression?: boolean;
   /** Confidence that the layer is `server_outage`; absent when it is classified as another layer. */
@@ -144,9 +145,11 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
   const { evidence } = input;
   const explanation = [
     `${priority} (score ${score.toFixed(1)}): ${main.join(" · ") || "no contributing factors"}.`,
-    evidence?.events !== undefined
-      ? `Observability: ${plural(evidence.events, "event")}${evidence.windowMinutes ? `/${evidence.windowMinutes} min` : ""}.`
-      : "",
+    evidence?.unavailable
+      ? "Observability unavailable."
+      : evidence?.events !== undefined
+        ? `Observability: ${plural(evidence.events, "event")}${evidence.windowMinutes ? `/${evidence.windowMinutes} min` : ""}.`
+        : "",
     outage ? "Server outage: criticality and propagation counted in full." : "",
     !outage && impact < 1 ? "Low severity: criticality and propagation count less." : "",
     input.hasWorkaround ? `Workaround available (${workaround.contribution.toFixed(1)}).` : "No workaround.",
@@ -158,21 +161,36 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
   return { score, priority, factors, explanation };
 }
 
+/** What the formula and its explanation use of the evidence. */
+function fromEvidence(evidence: ObservabilityEvidence | null): Pick<UrgencyInput, "evidence"> {
+  if (!evidence || evidence.status === "not_configured") return {};
+  if (evidence.status === "unavailable") return { evidence: { errorRate: 0, unavailable: true } };
+  const { errorRate, events, windowMinutes } = evidence;
+  return { evidence: { errorRate, events, windowMinutes } };
+}
+
 /** The input for a single new report. */
-export function urgencyInput(classification: Classification): UrgencyInput {
+export function urgencyInput(classification: Classification, evidence: ObservabilityEvidence | null = null): UrgencyInput {
   return {
     serviceId: classification.service.value,
     severity: classification.severity,
     blocked: [classification.blocked],
     frustration: [classification.frustration.level],
     reportCount: 1,
+    ...fromEvidence(evidence),
     ...(classification.layer.value === "server_outage" ? { outageConfidence: classification.layer.confidence } : {}),
   };
 }
 
 /** The input for an incident that a new report joins: the worst of what each report says. */
-export function joinedUrgencyInput(incident: IncidentCandidate, report: Classification): UrgencyInput {
-  const own = urgencyInput(report);
+export function joinedUrgencyInput(
+  incident: IncidentCandidate,
+  report: Classification,
+  evidence: ObservabilityEvidence | null = null,
+): UrgencyInput {
+  const own = urgencyInput(report, evidence);
+  // Errors already seen for the incident keep counting.
+  const seen = Math.max(incident.errorRate, own.evidence?.errorRate ?? 0);
   const outage = Math.max(incident.outageConfidence ?? -1, own.outageConfidence ?? -1);
   return {
     serviceId: incident.serviceId,
@@ -181,6 +199,7 @@ export function joinedUrgencyInput(incident: IncidentCandidate, report: Classifi
     frustration: [...incident.frustration, ...own.frustration],
     reportCount: incident.reportCount + 1,
     hasWorkaround: incident.hasWorkaround,
+    ...(seen > (own.evidence?.errorRate ?? 0) ? { evidence: { errorRate: seen } } : own.evidence ? { evidence: own.evidence } : {}),
     ...(outage >= 0 ? { outageConfidence: outage } : {}),
   };
 }

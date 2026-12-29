@@ -10,6 +10,8 @@ x-app: &app
 x-env: &env
   DATABASE_URL: postgres://demo:${DEMO_DB_PASSWORD:-demo-local-only}@postgres:5432/demo
   REDIS_URL: redis://redis:6379
+  # Errors go to Sentry only when this is set.
+  SENTRY_DSN: ${SENTRY_DSN:-}
 
 services:
   postgres:

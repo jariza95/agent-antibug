@@ -111,6 +111,10 @@ services:
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       GITHUB_API_URL: ${GITHUB_API_URL:-}
+      # With a Sentry token, priorities and issues use production errors.
+      SENTRY_AUTH_TOKEN: ${SENTRY_AUTH_TOKEN:-}
+      SENTRY_ORG: ${SENTRY_ORG:-}
+      SENTRY_URL: ${SENTRY_URL:-}
       DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
       DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
       DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}

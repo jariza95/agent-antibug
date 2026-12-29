@@ -11,6 +11,7 @@ import {
   type AcceptedAttachment,
   type Classification,
   type Extraction,
+  type ObservabilityEvidence,
   stricterRoute,
   type ReportFlag,
   type RoutingDecision,
@@ -19,9 +20,10 @@ import {
   type VisionAnalysis,
 } from "@antibug/core";
 import type { DecisionEngine } from "@antibug/decider";
-import type { PiiScrubber } from "@antibug/integrations";
-import { classify, unclassified } from "./classify";
+import type { ObservabilityProvider, PiiScrubber } from "@antibug/integrations";
+import { classify, unclassified, type ReportForState } from "./classify";
 import { confirmDuplicate, embeddingText, type DedupDeps, type Duplicate } from "./dedup";
+import { candidateServices, evidenceForState, lookUp } from "./evidence";
 import { detectLanguage, detectLocally, toEnglish } from "./language";
 import { asUserReport, DATA_RULE, extractWith } from "./llm";
 import { describeImage, describeScreenshots, scrubVision } from "./vision";
@@ -32,6 +34,8 @@ export interface TriageDeps {
   pii: PiiScrubber;
   /** A vision model by its LiteLLM alias. Without it, screenshots are not read. */
   vision?: (alias: string) => Model;
+  /** Production errors (R10). */
+  observability?: ObservabilityProvider;
   /** Without it, every report opens its own incident. */
   dedup?: DedupDeps;
   /** Failures, without any report content. */
@@ -49,6 +53,8 @@ export interface TriageOutcome {
   embedding: number[] | null;
   /** The open incident the report belongs to. */
   duplicate: Duplicate | null;
+  /** Errors of the service the report was classified to; `null` without a provider. */
+  evidence: ObservabilityEvidence | null;
 }
 
 export interface Conversation {
@@ -191,6 +197,13 @@ const extract: Step = async (context) => {
   }
 };
 
+const evidenceDeps = (deps: TriageDeps) => ({
+  provider: deps.observability!,
+  decider: deps.decider,
+  pii: deps.pii,
+  ...(deps.log ? { log: deps.log } : {}),
+});
+
 const classifyStep: Step = async (context) => {
   const { sanitized, report, profile, deps, extraction, images } = context;
   if (sanitized === undefined) return;
@@ -200,13 +213,27 @@ const classifyStep: Step = async (context) => {
         return data ? [{ mime: a.mime, data }] : [];
       })
     : [];
+  const input: ReportForState = {
+    extraction,
+    text: report.textEn ?? sanitized,
+    screenshot: screenshotsOf(report),
+    images: attached,
+  };
+  const around = new Date(report.receivedAt);
   try {
-    context.classification = await classify(deps.decider, profile, {
-      extraction,
-      text: report.textEn ?? sanitized,
-      screenshot: screenshotsOf(report),
-      images: attached,
-    });
+    // The evidence of the likely services goes to the Decider with the report (R5.9).
+    const found = new Map<string, ObservabilityEvidence>();
+    if (deps.observability) {
+      for (const serviceId of await candidateServices(deps.decider, profile, input)) {
+        const evidence = await lookUp(evidenceDeps(deps), profile, serviceId, around);
+        if (evidence) found.set(serviceId, evidence);
+      }
+    }
+    context.classification = await classify(deps.decider, profile, { ...input, observability: evidenceForState(found) });
+    if (deps.observability) {
+      const service = context.classification.service.value;
+      context.evidence = found.get(service) ?? (await lookUp(evidenceDeps(deps), profile, service, around));
+    }
   } catch (error) {
     flag(context, "classification_failed", "classify", error);
     context.classification = unclassified();
@@ -228,7 +255,9 @@ const dedup: Step = async (context) => {
 const urgency: Step = async (context) => {
   const { classification, duplicate, profile } = context;
   if (!classification) return;
-  const input = duplicate ? joinedUrgencyInput(duplicate.candidate, classification) : urgencyInput(classification);
+  const input = duplicate
+    ? joinedUrgencyInput(duplicate.candidate, classification, context.evidence)
+    : urgencyInput(classification, context.evidence);
   context.urgency = computeUrgency(input, profile);
 };
 
@@ -307,6 +336,7 @@ export async function runTriage(
     route: null,
     embedding: null,
     duplicate: null,
+    evidence: null,
     conversation,
   };
   const graph = new Graph({
@@ -321,6 +351,6 @@ export async function runTriage(
     const reason = context.failure instanceof Error ? context.failure.message : result.status;
     throw new Error(`triage did not finish: ${reason}`);
   }
-  const { extraction, classification, urgency: priority, route: decision, embedding, duplicate } = context;
-  return { report: context.report, extraction, classification, urgency: priority, route: decision, embedding, duplicate };
+  const { extraction, classification, urgency: priority, route: decision, embedding, duplicate, evidence } = context;
+  return { report: context.report, extraction, classification, urgency: priority, route: decision, embedding, duplicate, evidence };
 }

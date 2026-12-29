@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, grouping of duplicates, routing to GitHub Issues and alerts, the demo shop and the evaluation dataset work. The fix agent and the other channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, grouping of duplicates, routing to GitHub Issues and alerts, production errors from Sentry, the demo shop and the evaluation dataset work. The fix agent and the other channels are not implemented yet.
 
 ## How it will work
 
@@ -47,7 +47,8 @@ flowchart LR
 | Routing, GitHub Issues and alerts | Done; not yet tried against real GitHub |
 | Email and Discord | Pending |
 | Deduplication of reports into incidents | Done |
-| Sentry, fix agent and knowledge base | Pending |
+| Production errors from Sentry | Done; not yet tried against real Sentry |
+| Fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
 The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
@@ -258,6 +259,15 @@ When a report joins:
 - A Slack reporter is told that the problem was already reported, and is not asked questions about it.
 
 If the embedding or the Decider fails, the report opens its own incident. Splitting and merging incidents by hand will come with the dashboard.
+
+## Production errors
+
+With Sentry configured, Antibug looks up the unresolved errors of the likely services in the `observability.windowMinutes` (60) before each report. The Decider sees them when classifying, they weigh in the priority, and the issue lists them with their links. Error titles go through the same removal of personal data as reports.
+
+1. Create a Sentry token with the `event:read` scope and set `SENTRY_AUTH_TOKEN` and `SENTRY_ORG` in `deploy/.env`.
+2. In the profile, give each service its `sentry.project` and, if several share a project, `sentry.tags`.
+
+The "error rate" of the formula is the volume of events in the window, from 0 with none to 1 at `observability.errorEventsCap` (100); it is not a share of failed requests. If Sentry does not answer, the report is triaged without it and the explanation says so. The extra lookup costs one more Decider request per report.
 
 ## Choose your model
 

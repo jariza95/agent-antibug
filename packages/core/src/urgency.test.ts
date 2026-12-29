@@ -177,6 +177,7 @@ describe("computeUrgency", () => {
             frustration: [frustration],
             reportCount,
             hasWorkaround: false,
+            errorRate: 0,
             route: { route: "human", ruleId: "r", explanation: "e" },
           };
           const report: Classification = {

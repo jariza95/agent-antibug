@@ -105,6 +105,7 @@ export async function processReport(
     classification: outcome.classification,
     urgency: outcome.urgency,
     route: outcome.route,
+    evidence: outcome.evidence,
     embedding: outcome.embedding,
     duplicateOf: outcome.duplicate?.candidate.incidentId ?? null,
     needsReview: needsReview(outcome.classification, outcome.report.flags, profile),

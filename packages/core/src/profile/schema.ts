@@ -164,7 +164,13 @@ export const SystemProfileSchema = z
       })
       .prefault({}),
     kb: z.strictObject({ minSimilarity: ratio.default(0.82) }).prefault({}),
-    observability: z.strictObject({ windowMinutes: positiveInt.default(60) }).prefault({}),
+    observability: z
+      .strictObject({
+        windowMinutes: positiveInt.default(60),
+        /** Events in the window from which the error volume counts as the highest. */
+        errorEventsCap: positiveInt.default(100),
+      })
+      .prefault({}),
     aiFix: z
       .strictObject({
         maxFiles: positiveInt.default(5),

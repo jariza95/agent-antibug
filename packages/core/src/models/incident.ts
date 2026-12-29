@@ -16,6 +16,8 @@ export interface IncidentCandidate {
   frustration: number[];
   reportCount: number;
   hasWorkaround: boolean;
+  /** Highest error volume seen for the incident. */
+  errorRate: number;
   /** Highest confidence with which one of its reports was classified as a server outage. */
   outageConfidence?: number;
   route: RoutingDecision;

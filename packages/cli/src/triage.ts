@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Command } from "commander";
 import type { BugReport } from "@antibug/core";
 import { createDecisionEngine } from "@antibug/decider";
-import { createPiiScrubber } from "@antibug/integrations";
+import { createObservabilityProvider, createPiiScrubber } from "@antibug/integrations";
 import { createChatModel, createLlm, runTriage, type TriageDeps } from "@antibug/pipeline";
 import { loadEnvFile } from "./env";
 import { collect, loadImages, rejections } from "./images";
@@ -38,6 +38,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
       let outcome: Awaited<ReturnType<typeof runTriage>>;
       try {
         if (!deps) loadEnvFile();
+        const observability = deps ? null : createObservabilityProvider(process.env);
         outcome = await runTriage(
           { ...draft, attachments: images.attachments },
           profile,
@@ -46,6 +47,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
             decider: createDecisionEngine(process.env, (message) => io.err(`${message}\n`)),
             pii: createPiiScrubber(),
             vision: (alias) => createLlm(alias),
+            ...(observability ? { observability } : {}),
             log: (node, message) => io.err(`${node}: ${message}\n`),
           },
           images.data,
@@ -53,7 +55,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
       } catch (error) {
         return command.error(`Triage failed: ${(error as Error).message}`);
       }
-      const { report, extraction, classification, urgency } = outcome;
+      const { report, extraction, classification, urgency, evidence } = outcome;
       const result = {
         reportId: report.id,
         language: report.language ?? null,
@@ -67,6 +69,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
         ),
         extraction,
         classification,
+        evidence,
         urgency,
         flags: report.flags,
       };

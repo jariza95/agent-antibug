@@ -116,6 +116,19 @@ beforeAll(async () => {
       channels,
       llmModel: "test-llm",
       triage: {
+        observability: {
+          name: "sentry",
+          findEvidence: async () => ({
+            provider: "sentry",
+            status: "ok",
+            events: 40,
+            errorRate: 0.8,
+            windowMinutes: 60,
+            issues: [
+              { id: "1", title: "TypeError: coupon", errorType: "TypeError", events: 40, usersAffected: 9, firstSeen: "", lastSeen: "", url: "https://sentry.io/issues/1/" },
+            ],
+          }),
+        },
         model: new FakeLlm(() => ({
           symptom: "Paying fails",
           expected: null,
@@ -201,6 +214,10 @@ describe("from a report to GitHub", () => {
     expect(issue.labels).toEqual(["antibug", "layer:backend", "service:checkout-api", expect.stringMatching(/^priority:P\d$/)]);
     expect(issue.body).toContain("Paying fails");
     expect(issue.body).toContain("@demo/payments");
+    expect(issue.body).toContain("TypeError: coupon (40 events, 9 users)");
+    expect(issue.body).toContain("Observability: 40 events/60 min.");
+    const { rows } = await pool.query("SELECT evidence FROM incidents WHERE id = $1", [incident.id]);
+    expect(rows[0].evidence).toMatchObject({ status: "ok", events: 40 });
     expect(await events(incident.id)).toEqual(["created", "issue_created"]);
     expect(alerts).toEqual([]);
   });

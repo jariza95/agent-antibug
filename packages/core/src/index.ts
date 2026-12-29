@@ -8,3 +8,4 @@ export * from "./language";
 export * from "./routing";
 export * from "./issue";
 export * from "./models/incident";
+export * from "./models/evidence";

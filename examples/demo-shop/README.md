@@ -29,6 +29,14 @@ pnpm local              # or: pnpm local --no-worker
 
 Coupons: `WELCOME10`, `TEAM25`.
 
+## Error tracking
+
+Set `SENTRY_DSN` to send the errors of the API and the worker to [Sentry](https://sentry.io); without it nothing is sent. API errors are tagged with `module` (`checkout`, `catalog` or `auth`), which is how Antibug's profile finds them, so name the Sentry project `demo-api`.
+
+```bash
+SENTRY_DSN=https://...ingest.sentry.io/... docker compose -f deploy/docker-compose.yml up -d --build
+```
+
 ## Checks
 
 ```sh

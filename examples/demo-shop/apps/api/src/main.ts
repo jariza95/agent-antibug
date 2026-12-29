@@ -1,3 +1,5 @@
+// First, so that errors during startup are tracked too.
+import { Sentry } from "./instrument";
 import pg from "pg";
 import { createClient } from "redis";
 import { createApp } from "./app";
@@ -17,6 +19,10 @@ await redis.connect();
 const port = Number(process.env.PORT ?? 3000);
 createApp({
   db,
+  logError(error, module) {
+    console.error(error);
+    Sentry.captureException(error, { tags: { module } });
+  },
   queue: {
     async push(orderId) {
       await redis.lPush(ORDERS_QUEUE, String(orderId));

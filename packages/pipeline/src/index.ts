@@ -5,3 +5,4 @@ export { asUserReport, createChatModel, createLlm } from "./llm";
 export { describeImage, describeScreenshots, scrubVision } from "./vision";
 export { confirmDuplicate, embeddingText, type CandidateOptions, type DedupDeps, type Duplicate } from "./dedup";
 export { createEmbedder } from "./llm";
+export { candidateServices, evidenceForState, lookUp, type EvidenceDeps } from "./evidence";

@@ -6,3 +6,4 @@ export * from "./checks";
 export * from "./config";
 export * from "./queue";
 export * from "./github/tracker";
+export * from "./observability/sentry";

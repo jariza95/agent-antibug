@@ -10,6 +10,7 @@ import {
   checkStorage,
   createAttachmentStore,
   createIssueTracker,
+  createObservabilityProvider,
   createPiiScrubber,
   createRedis,
   loadServiceConfig,
@@ -45,6 +46,8 @@ const queue = new TriageQueue(redis);
 const botToken = env["SLACK_BOT_TOKEN"];
 const channels = channelRegistry(botToken ? [new SlackAdapter({ botToken })] : []);
 if (env["SLACK_SIGNING_SECRET"] && !botToken) logger.warn("SLACK_BOT_TOKEN is not set: Slack reports get no files and no replies");
+const observability = createObservabilityProvider(env);
+if (!observability) logger.warn("Sentry is not configured: priorities do not use production errors");
 const worker = createTriageWorker({
   connection: redis,
   queue,
@@ -60,6 +63,7 @@ const worker = createTriageWorker({
       decider: createDecisionEngine(env, (message) => logger.warn(message)),
       pii: createPiiScrubber(env),
       vision: (alias) => createLlm(alias, env),
+      ...(observability ? { observability } : {}),
       dedup: {
         embed: createEmbedder(env),
         candidates: (embedding, options) => store.findSimilarIncidents(embedding, options),

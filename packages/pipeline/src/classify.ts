@@ -8,6 +8,8 @@ export interface ReportForState {
   text: string;
   /** What was read in the screenshots, already sanitized. */
   screenshot?: string | null;
+  /** Production errors of the likely services, already sanitized (R5.9). */
+  observability?: Record<string, unknown> | null;
   /** Sanitized screenshots, when the profile sends them to the Decider (R3.8). */
   images?: DecisionImage[];
 }
@@ -19,7 +21,12 @@ const present = <T>(object: Record<string, T>): Record<string, T> =>
     ),
   );
 
-export function buildState(
+export function buildState(profile: SystemProfile, report: ReportForState): Record<string, unknown> {
+  const state = reportState(profile, report);
+  return report.observability ? { ...state, observability: report.observability } : state;
+}
+
+function reportState(
   profile: SystemProfile,
   { extraction, text, screenshot }: ReportForState,
 ): Record<string, unknown> {

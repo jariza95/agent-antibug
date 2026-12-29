@@ -33,6 +33,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
     route: { route, ruleId: "rule", explanation: "The layer is server_outage." },
     extraction: null,
     screenshots: [],
+    evidence: null,
     flags: [],
     reportCount: 1,
     needsReview: false,

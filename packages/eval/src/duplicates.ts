@@ -118,6 +118,7 @@ export async function evaluateDuplicates(records: readonly EvalRecord[], options
           frustration: [],
           reportCount: 1,
           hasWorkaround: false,
+          errorRate: 0,
           route: { route: "human", ruleId: "human_default", explanation: "" },
         },
       });

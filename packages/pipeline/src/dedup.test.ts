@@ -25,6 +25,7 @@ const candidate = (incidentId: string, changes: Partial<IncidentCandidate> = {})
   frustration: [1],
   reportCount: 4,
   hasWorkaround: false,
+  errorRate: 0,
   route: { route: "page", ruleId: "page_p0", explanation: "The priority is P0." },
   ...changes,
 });

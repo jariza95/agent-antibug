@@ -1,3 +1,5 @@
+// First: it reports the crashes of the worker.
+import "../../api/src/instrument";
 import { ORDERS_QUEUE } from "../../api/src/queue";
 import pg from "pg";
 import { createClient } from "redis";

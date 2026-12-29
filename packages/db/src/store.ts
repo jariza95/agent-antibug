@@ -10,6 +10,7 @@ import {
   type Extraction,
   type IncidentCandidate,
   type IssueInput,
+  type ObservabilityEvidence,
   type Priority,
   type ReportFlag,
   type RoutingDecision,
@@ -62,6 +63,8 @@ export interface TriageRecord {
   status: Extract<ReportStatus, "awaiting_info" | "triaged" | "failed">;
   /** Rounds of questions, counting the one about to be asked. */
   followUpRounds: number;
+  /** Production errors of the service, kept on the incident. */
+  evidence: ObservabilityEvidence | null;
   /** Embedding of the symptom, kept on a new incident. */
   embedding: number[] | null;
   /** The open incident the report joins instead of opening one. */
@@ -140,6 +143,7 @@ export interface IncidentView {
   route: unknown;
   needsReview: boolean;
   github: { repo: string; issue: number } | null;
+  evidence: unknown;
   reportCount: number;
   reportIds: string[];
   createdAt: string;
@@ -151,6 +155,8 @@ const idempotencyKey = (report: BugReport) =>
   `${report.channel.kind}:${report.channel.workspaceId}:${report.channel.messageId}`;
 
 const MAX_TITLE = 200;
+
+const errorRateOf = (evidence: unknown): number => (evidence as ObservabilityEvidence | null)?.errorRate ?? 0;
 
 /** An event may name a report of another client. */
 function withoutReport(after: unknown): unknown {
@@ -397,6 +403,8 @@ export class Store {
             route: stricterRoute(open.route as RoutingDecision, route),
             needsReview: open.needsReview || record.needsReview,
             reportCount: open.reportCount + 1,
+            // The evidence with the most errors stays.
+            ...(record.evidence && record.evidence.errorRate > errorRateOf(open.evidence) ? { evidence: record.evidence } : {}),
             updatedAt: new Date(),
           })
           .where(eq(incidents.id, open.id));
@@ -422,6 +430,7 @@ export class Store {
           route: record.route,
           needsReview: record.needsReview,
           embedding: record.embedding,
+          evidence: record.evidence,
         });
         await tx.insert(incidentEvents).values({
           id: uuid(),
@@ -552,6 +561,7 @@ export class Store {
         route: incidents.route,
         reportCount: incidents.reportCount,
         hasWorkaround: incidents.hasWorkaround,
+        evidence: incidents.evidence,
         similarity: sql<number>`1 - (${distance})`,
       })
       .from(incidents)
@@ -592,6 +602,7 @@ export class Store {
         frustration: classifications.map((c) => c.frustration.level),
         reportCount: row.reportCount,
         hasWorkaround: row.hasWorkaround,
+        errorRate: errorRateOf(row.evidence),
         ...(outages.length > 0 ? { outageConfidence: Math.max(...outages) } : {}),
         route: row.route as RoutingDecision,
       });
@@ -628,6 +639,7 @@ export class Store {
       urgency: row.urgency as UrgencyResult,
       route: row.route as RoutingDecision,
       extraction: triage.extraction as Extraction | null,
+      evidence: row.evidence as ObservabilityEvidence | null,
       // Already without personal data.
       screenshots: files.flatMap((f) => (f.vision ? [(f.vision as VisionAnalysis).description] : [])),
       flags: triage.flags,
@@ -733,6 +745,7 @@ export class Store {
       urgency: row.urgency,
       route: row.route,
       needsReview: row.needsReview,
+      evidence: row.evidence,
       github: row.githubRepo && row.githubIssue ? { repo: row.githubRepo, issue: row.githubIssue } : null,
       reportCount: row.reportCount,
       reportIds: linked.filter((r) => r.channelKind === "api" && r.workspaceId === apiKeyId).map((r) => r.id),

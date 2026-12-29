@@ -5,13 +5,14 @@ import { fakeProvider, type PaymentProvider } from "./checkout/provider";
 import { checkoutRoutes } from "./checkout/routes";
 import type { Db } from "./db";
 import { HttpError } from "./http";
+import { moduleOf, type Module } from "./modules";
 import type { OrderQueue } from "./queue";
 
 export interface AppDeps {
   db: Db;
   queue: OrderQueue;
   provider?: PaymentProvider;
-  logError?: (error: unknown) => void;
+  logError?: (error: unknown, module: Module) => void;
 }
 
 export function createApp({ db, queue, provider = fakeProvider, logError = console.error }: AppDeps): Express {
@@ -27,7 +28,7 @@ export function createApp({ db, queue, provider = fakeProvider, logError = conso
   app.use(catalogRoutes(db));
   app.use(checkoutRoutes(db, queue, provider));
 
-  const onError: ErrorRequestHandler = (error, _req, res, _next) => {
+  const onError: ErrorRequestHandler = (error, req, res, _next) => {
     if (error instanceof HttpError) {
       res.status(error.status).json({ error: error.message });
       return;
@@ -38,7 +39,7 @@ export function createApp({ db, queue, provider = fakeProvider, logError = conso
       res.status(status).json({ error: "Bad request" });
       return;
     }
-    logError(error);
+    logError(error, moduleOf(req.path));
     res.status(500).json({ error: "Internal server error" });
   };
   app.use(onError);

@@ -30,6 +30,7 @@ const input: IssueInput = {
     errorMessages: ["Error 500: Internal server error"],
   },
   screenshots: ["A checkout page with an error banner"],
+  evidence: null,
   flags: [],
   reportCount: 1,
   needsReview: false,
@@ -80,6 +81,29 @@ describe("buildIssue", () => {
     );
     const visible = rendered(issue.body);
     for (const text of ["@everyone", "evil.example", "<img", "closes #1"]) expect(visible).not.toContain(text);
+  });
+
+  it("lists the production errors with their links, and only web links", () => {
+    const found = { id: "1", title: "TypeError `x` @ana", errorType: null, events: 12, usersAffected: 3, firstSeen: "", lastSeen: "" };
+    const issue = buildIssue(
+      {
+        ...input,
+        evidence: {
+          provider: "sentry",
+          status: "ok",
+          events: 24,
+          errorRate: 0.7,
+          windowMinutes: 60,
+          issues: [{ ...found, url: "https://sentry.io/issues/1/" }, { ...found, id: "2", url: "javascript:alert(1)" }],
+        },
+      },
+      profile,
+    );
+    expect(issue.body).toContain("## Production errors");
+    expect(issue.body).toContain("TypeError `x` @ana (12 events, 3 users)");
+    expect(issue.body).toContain("- https://sentry.io/issues/1/");
+    expect(issue.body).not.toContain("javascript:");
+    expect(rendered(issue.body)).not.toContain("@ana");
   });
 
   it("removes secrets that reached the text", () => {

@@ -3,6 +3,7 @@
  * of personal data, and goes inside code blocks: nothing in it can mention people, embed images,
  * link or be read as HTML.
  */
+import type { ObservabilityEvidence } from "./models/evidence";
 import type { Extraction } from "./models/triage";
 import { scrubSecrets } from "./logging";
 import type { SystemProfile } from "./profile/schema";
@@ -19,6 +20,8 @@ export interface IssueInput {
   extraction: Extraction | null;
   /** What was read in each screenshot. */
   screenshots: string[];
+  /** Already without personal data. */
+  evidence: ObservabilityEvidence | null;
   flags: string[];
   reportCount: number;
   needsReview: boolean;
@@ -83,6 +86,13 @@ export function buildIssue(input: IssueInput, profile: SystemProfile): IssueCont
   }
   if (input.screenshots.length > 0) {
     section("Screenshots", `The images are not uploaded to GitHub. They show:\n\n${codeBlock(list(input.screenshots))}`);
+  }
+  const errors = input.evidence?.issues ?? [];
+  if (errors.length > 0) {
+    const found = errors.map((e) => `${e.title} (${e.events} events, ${e.usersAffected} users)`);
+    // Only web links, so that nothing else can hide behind one.
+    const links = errors.filter((e) => /^https?:\/\/[^\s<>()]+$/.test(e.url)).map((e) => `- ${e.url}`);
+    section("Production errors", [codeBlock(list(found)), ...(links.length ? [links.join("\n")] : [])].join("\n\n"));
   }
   section("Priority", urgency.explanation);
   section("Routing", `\`${route.route}\` (rule \`${route.ruleId}\`): ${route.explanation}`);

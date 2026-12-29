@@ -12,25 +12,25 @@ project:
   dashboardUrl: http://localhost:8080
 approved: null
 services:
-  - id: { value: api, source: deploy/docker-compose.yml:33, confidence: 0.9 }
-    name: { value: api, source: deploy/docker-compose.yml:33, confidence: 0.5 }
+  - id: { value: api, source: deploy/docker-compose.yml:35, confidence: 0.9 }
+    name: { value: api, source: deploy/docker-compose.yml:35, confidence: 0.5 }
     description: { value: "HTTP API: GET /health, POST /signup, POST /login, GET /me, POST /password-reset, GET /products, GET /products/{id}, GET /orders, POST /orders, POST /payments", source: openapi.yaml:7, confidence: 0.75 }
-    layer: { value: backend, source: apps/api/package.json:15, confidence: 0.8 }
+    layer: { value: backend, source: apps/api/package.json:16, confidence: 0.8 }
     criticality: null # REQUIRED: 1 (low) to 5 (vital)
-    dependsOn: { value: [ postgres, redis ], source: deploy/docker-compose.yml:40, confidence: 0.95 }
+    dependsOn: { value: [ postgres, redis ], source: deploy/docker-compose.yml:42, confidence: 0.95 }
     owners: { value: [ "@demo/payments", "@demo/catalog", "@demo/identity" ], source: "CODEOWNERS:3, CODEOWNERS:4, CODEOWNERS:5", confidence: 0.7 }
     repo:
       fullName: demo/demo-shop
-      paths: { value: [ apps/api/ ], source: deploy/docker-compose.yml:33, confidence: 0.8 }
+      paths: { value: [ apps/api/ ], source: deploy/docker-compose.yml:35, confidence: 0.8 }
       defaultBranch: main
     aiFix:
       enabled: false
       setupCommand: { value: pnpm install --frozen-lockfile, source: apps/api/package.json, confidence: 0.6 }
       testCommand: { value: pnpm --filter api test, source: apps/api/package.json:12, confidence: 0.7 }
-  - id: { value: postgres, source: deploy/docker-compose.yml:15, confidence: 0.9 }
-    name: { value: postgres, source: deploy/docker-compose.yml:15, confidence: 0.5 }
-    description: { value: PostgreSQL database (image postgres:16-alpine), source: deploy/docker-compose.yml:16, confidence: 0.6 }
-    layer: { value: database, source: deploy/docker-compose.yml:16, confidence: 0.9 }
+  - id: { value: postgres, source: deploy/docker-compose.yml:17, confidence: 0.9 }
+    name: { value: postgres, source: deploy/docker-compose.yml:17, confidence: 0.5 }
+    description: { value: PostgreSQL database (image postgres:16-alpine), source: deploy/docker-compose.yml:18, confidence: 0.6 }
+    layer: { value: database, source: deploy/docker-compose.yml:18, confidence: 0.9 }
     criticality: null # REQUIRED: 1 (low) to 5 (vital)
     dependsOn: []
     owners: { value: [ "@demo/platform" ], source: CODEOWNERS:7, confidence: 0.9 }
@@ -40,44 +40,44 @@ services:
       defaultBranch: main
     aiFix:
       enabled: false
-  - id: { value: redis, source: deploy/docker-compose.yml:26, confidence: 0.9 }
-    name: { value: redis, source: deploy/docker-compose.yml:26, confidence: 0.5 }
-    description: { value: Redis cache and queue (image redis:7-alpine), source: deploy/docker-compose.yml:27, confidence: 0.6 }
-    layer: { value: infrastructure, source: deploy/docker-compose.yml:27, confidence: 0.9 }
+  - id: { value: redis, source: deploy/docker-compose.yml:28, confidence: 0.9 }
+    name: { value: redis, source: deploy/docker-compose.yml:28, confidence: 0.5 }
+    description: { value: Redis cache and queue (image redis:7-alpine), source: deploy/docker-compose.yml:29, confidence: 0.6 }
+    layer: { value: infrastructure, source: deploy/docker-compose.yml:29, confidence: 0.9 }
     criticality: null # REQUIRED: 1 (low) to 5 (vital)
     dependsOn: []
     owners: { value: [ "@demo/platform" ], source: CODEOWNERS:1, confidence: 0.3 }
     repo:
       fullName: demo/demo-shop
-      paths: { value: [], source: deploy/docker-compose.yml:26, confidence: 0.3 }
+      paths: { value: [], source: deploy/docker-compose.yml:28, confidence: 0.3 }
       defaultBranch: main
     aiFix:
       enabled: false
-  - id: { value: web, source: deploy/docker-compose.yml:56, confidence: 0.9 }
-    name: { value: web, source: deploy/docker-compose.yml:56, confidence: 0.5 }
-    description: { value: frontend service in apps/web/, source: deploy/docker-compose.yml:56, confidence: 0.2 }
+  - id: { value: web, source: deploy/docker-compose.yml:58, confidence: 0.9 }
+    name: { value: web, source: deploy/docker-compose.yml:58, confidence: 0.5 }
+    description: { value: frontend service in apps/web/, source: deploy/docker-compose.yml:58, confidence: 0.2 }
     layer: { value: frontend, source: apps/web/package.json:12, confidence: 0.8 }
     criticality: null # REQUIRED: 1 (low) to 5 (vital)
-    dependsOn: { value: [ api ], source: deploy/docker-compose.yml:62, confidence: 0.95 }
+    dependsOn: { value: [ api ], source: deploy/docker-compose.yml:64, confidence: 0.95 }
     owners: { value: [ "@demo/frontend" ], source: CODEOWNERS:2, confidence: 0.9 }
     repo:
       fullName: demo/demo-shop
-      paths: { value: [ apps/web/ ], source: deploy/docker-compose.yml:56, confidence: 0.8 }
+      paths: { value: [ apps/web/ ], source: deploy/docker-compose.yml:58, confidence: 0.8 }
       defaultBranch: main
     aiFix:
       enabled: false
       setupCommand: { value: pnpm install --frozen-lockfile, source: apps/web/package.json, confidence: 0.6 }
       testCommand: { value: pnpm --filter web test, source: apps/web/package.json:9, confidence: 0.7 }
-  - id: { value: worker, source: deploy/docker-compose.yml:49, confidence: 0.9 }
-    name: { value: worker, source: deploy/docker-compose.yml:49, confidence: 0.5 }
-    description: { value: backend service in apps/worker/, source: deploy/docker-compose.yml:49, confidence: 0.2 }
+  - id: { value: worker, source: deploy/docker-compose.yml:51, confidence: 0.9 }
+    name: { value: worker, source: deploy/docker-compose.yml:51, confidence: 0.5 }
+    description: { value: backend service in apps/worker/, source: deploy/docker-compose.yml:51, confidence: 0.2 }
     layer: { value: backend, source: apps/worker/package.json:10, confidence: 0.5 }
     criticality: null # REQUIRED: 1 (low) to 5 (vital)
-    dependsOn: { value: [ api, postgres, redis ], source: "deploy/docker-compose.yml:53, apps/worker/package.json:15, apps/worker/package.json:16", confidence: 0.7 }
+    dependsOn: { value: [ api, postgres, redis ], source: "deploy/docker-compose.yml:55, apps/worker/package.json:16, apps/worker/package.json:17", confidence: 0.7 }
     owners: { value: [ "@demo/payments" ], source: CODEOWNERS:6, confidence: 0.9 }
     repo:
       fullName: demo/demo-shop
-      paths: { value: [ apps/worker/ ], source: deploy/docker-compose.yml:49, confidence: 0.8 }
+      paths: { value: [ apps/worker/ ], source: deploy/docker-compose.yml:51, confidence: 0.8 }
       defaultBranch: main
     aiFix:
       enabled: false
