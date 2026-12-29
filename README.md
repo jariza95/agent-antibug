@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, routing to GitHub Issues and alerts, the demo shop and the evaluation dataset work. The fix agent, deduplication and the other channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, grouping of duplicates, routing to GitHub Issues and alerts, the demo shop and the evaluation dataset work. The fix agent and the other channels are not implemented yet.
 
 ## How it will work
 
@@ -46,7 +46,8 @@ flowchart LR
 | Slack, with follow-up questions | Done; not yet tried against a real workspace |
 | Routing, GitHub Issues and alerts | Done; not yet tried against real GitHub |
 | Email and Discord | Pending |
-| Deduplication, Sentry, fix agent and knowledge base | Pending |
+| Deduplication of reports into incidents | Done |
+| Sentry, fix agent and knowledge base | Pending |
 | Dashboard and first published release | Pending |
 
 The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
@@ -161,6 +162,7 @@ pnpm agent-antibug eval --profile examples/demo-shop/system-profile.yaml --limit
 | `--decider-input both` | Compares the Decider reading the translation with it reading the original text. |
 | `--only-images --compare-images` | Measures the reports with screenshots, with and without sending the image to the Decider. |
 | `--models name=url,...` | Compares Decider models, one server each. |
+| `--dedup` | Also groups the reports as they would arrive and measures precision and recall against their `dup_group`. |
 | `--target-precision 0.9` | Precision the suggested thresholds must reach. |
 | `--write` | Writes the suggested `thresholds` (and `decider.input`) in the profile, which then has to be approved again. |
 
@@ -243,6 +245,19 @@ Every incident becomes an issue in the repository of its service, labeled `antib
 - If GitHub fails, the incident waits as `sync_pending` and is tried again every 10 minutes. Rate limits are respected.
 - An alert names the owners by their GitHub handle; it does not mention them in Slack.
 - The issue links to `<project.dashboardUrl>/incidents/<id>`. The dashboard does not exist yet.
+
+## Duplicates
+
+Reports of the same bug end up in one incident, whatever their channel or language. The symptom and error messages are turned into an embedding and compared with the open incidents of the last `dedup.windowHours` (72). Those with a similarity of `dedup.minSimilarity` (0.8) or more are shown to the Decider, and the report joins the most likely one above `thresholds.dedup` (0.5).
+
+When a report joins:
+
+- The priority is computed again from all the reports: the worst severity, any blocked user and the number of reports. It never goes down because of a new report.
+- The route stays as strict as it was, or gets stricter.
+- The issue gets a comment and its `priority:` label is updated, without touching the other labels.
+- A Slack reporter is told that the problem was already reported, and is not asked questions about it.
+
+If the embedding or the Decider fails, the report opens its own incident. Splitting and merging incidents by hand will come with the dashboard.
 
 ## Choose your model
 

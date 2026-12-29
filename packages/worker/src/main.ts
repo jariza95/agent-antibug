@@ -17,7 +17,7 @@ import {
   TriageQueue,
   withSecretFiles,
 } from "@antibug/integrations";
-import { createChatModel, createLlm } from "@antibug/pipeline";
+import { createChatModel, createEmbedder, createLlm } from "@antibug/pipeline";
 import { createIncidentWorkers } from "./incidents";
 import { createOutboxWorker } from "./outbox";
 import { requireApprovedProfile } from "./profile";
@@ -60,6 +60,10 @@ const worker = createTriageWorker({
       decider: createDecisionEngine(env, (message) => logger.warn(message)),
       pii: createPiiScrubber(env),
       vision: (alias) => createLlm(alias, env),
+      dedup: {
+        embed: createEmbedder(env),
+        candidates: (embedding, options) => store.findSimilarIncidents(embedding, options),
+      },
       log: (node, message) => logger.warn({ node }, message),
     },
   },

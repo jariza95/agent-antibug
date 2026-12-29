@@ -145,6 +145,12 @@ export function decideRoute(input: RoutingInput): RoutingDecision {
   throw new Error("no routing rule matched");
 }
 
+/** How cautious a route is: joining a report never makes an incident less so. */
+const CAUTION: Record<Route, number> = { follow_up: 0, ai_fix: 1, human: 2, page: 3 };
+
+export const stricterRoute = (a: RoutingDecision, b: RoutingDecision): RoutingDecision =>
+  CAUTION[b.route] > CAUTION[a.route] ? b : a;
+
 /** Whether a person should check the classification (the review queue). */
 export function needsReview(
   classification: Classification | null,

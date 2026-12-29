@@ -1,5 +1,5 @@
 /**
- * Runs the actions of new incidents, and every few minutes queues again the ones that did not
+ * Runs the actions of new and updated incidents, and every few minutes queues again the ones that did not
  * finish (R11.7, design.md §9).
  */
 import { DelayedError, Queue, Worker } from "bullmq";

@@ -25,6 +25,7 @@ const deps: EvalDeps = {
   })),
   deciders: { fake: new FakeDecisionEngine() },
   pii: { anonymize: async (text) => ({ text, entities: [] }) },
+  embed: async () => [1, 0],
 };
 
 describe("agent-antibug eval", () => {
@@ -49,11 +50,12 @@ describe("agent-antibug eval", () => {
     addEvalCommand(program, { out: (t) => (output += t), err: () => {} }, deps);
     const out = join(dir, "results");
     await program.parseAsync(
-      ["eval", "--dataset", dataset, "--profile", profile, "--out", out, "--cache", join(dir, "cache"), "--llm-per-minute", "100000", "--write"],
+      ["eval", "--dataset", dataset, "--profile", profile, "--out", out, "--cache", join(dir, "cache"), "--llm-per-minute", "100000", "--write", "--dedup"],
       { from: "user" },
     );
 
     expect(output).toContain("## fake, `decider.input: translated`");
+    expect(output).toContain("## Deduplication");
     expect(readdirSync(out).sort()).toEqual([expect.stringMatching(/\.json$/), expect.stringMatching(/\.md$/)]);
     // Every answer of the fake is right, so the lowest threshold reaches any precision.
     const written = parseProfile(readFileSync(profile, "utf8"));

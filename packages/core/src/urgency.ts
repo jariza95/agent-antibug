@@ -2,6 +2,7 @@
  * Urgency of an incident (R6, design.md §7). A pure function of its inputs and the profile:
  * no language model, so that every priority can be explained and tested.
  */
+import type { IncidentCandidate } from "./models/incident";
 import type { Classification } from "./models/triage";
 import { ServiceGraph } from "./profile/graph";
 import type { Priority, SystemProfile } from "./profile/schema";
@@ -64,13 +65,6 @@ const FULL_IMPACT_LEVEL = 2;
 /** Share of it that still counts for a cosmetic problem. */
 const COSMETIC_IMPACT = 0.25;
 
-function median(values: readonly number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
-
 /** How far a failure of this service spreads: its dependents and the critical flows it is part of. */
 export function propagation(profile: SystemProfile, serviceId: string) {
   if (!profile.services.some((s) => s.id === serviceId)) return { radius: 0, dependents: 0, flows: 0 };
@@ -92,7 +86,8 @@ export function computeUrgency(input: UrgencyInput, profile: SystemProfile): Urg
   const spread = propagation(profile, input.serviceId);
   const reportCount = Math.max(0, input.reportCount);
   const blocked = Math.max(0, ...input.blocked);
-  const frustration = median(input.frustration);
+  // The maximum, as for `blocked`: a calm report joining an incident must not lower its priority.
+  const frustration = Math.max(0, ...input.frustration);
   const errorRate = input.evidence?.errorRate ?? 0;
   // With the whole server down, which service was named and how bad it sounded do not matter.
   const outage = input.outageConfidence !== undefined && input.outageConfidence >= serverOutageConfidence;
@@ -172,5 +167,20 @@ export function urgencyInput(classification: Classification): UrgencyInput {
     frustration: [classification.frustration.level],
     reportCount: 1,
     ...(classification.layer.value === "server_outage" ? { outageConfidence: classification.layer.confidence } : {}),
+  };
+}
+
+/** The input for an incident that a new report joins: the worst of what each report says. */
+export function joinedUrgencyInput(incident: IncidentCandidate, report: Classification): UrgencyInput {
+  const own = urgencyInput(report);
+  const outage = Math.max(incident.outageConfidence ?? -1, own.outageConfidence ?? -1);
+  return {
+    serviceId: incident.serviceId,
+    severity: own.severity.level > incident.severity.level ? own.severity : incident.severity,
+    blocked: [...incident.blocked, ...own.blocked],
+    frustration: [...incident.frustration, ...own.frustration],
+    reportCount: incident.reportCount + 1,
+    hasWorkaround: incident.hasWorkaround,
+    ...(outage >= 0 ? { outageConfidence: outage } : {}),
   };
 }

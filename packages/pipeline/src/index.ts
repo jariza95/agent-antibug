@@ -3,3 +3,5 @@ export { runTriage, type Conversation, type TriageDeps, type TriageOutcome } fro
 export { detectLanguage, detectLocally, fromEnglish, toEnglish, type Detection } from "./language";
 export { asUserReport, createChatModel, createLlm } from "./llm";
 export { describeImage, describeScreenshots, scrubVision } from "./vision";
+export { confirmDuplicate, embeddingText, type CandidateOptions, type DedupDeps, type Duplicate } from "./dedup";
+export { createEmbedder } from "./llm";

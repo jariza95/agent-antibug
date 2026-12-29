@@ -4,7 +4,7 @@
  */
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/core";
-import type { IssueContent } from "@antibug/core";
+import type { CommentContent, IssueContent } from "@antibug/core";
 
 export interface IssueRef {
   repo: string;
@@ -15,6 +15,8 @@ export interface IssueRef {
 export interface IssueTracker {
   /** Opens the issue, or returns the one already opened for the same marker. */
   upsertIssue(issue: IssueContent): Promise<IssueRef>;
+  /** Comments once per marker and sets the priority label, keeping the other labels. */
+  updateIssue(issue: { repo: string; number: number }, comment: CommentContent): Promise<void>;
 }
 
 /** GitHub asks to wait; this is not a failed attempt. */
@@ -37,6 +39,8 @@ export interface GitHubOptions {
 const TIMEOUT_MS = 30_000;
 const DEFAULT_WAIT_MS = 60_000;
 const LABEL_COLOR = "d93f0b";
+const PAGE = 100;
+const MAX_PAGES = 20;
 
 interface Issue {
   number: number;
@@ -77,11 +81,54 @@ export class GitHubIssueTracker implements IssueTracker {
     this.app = new App({ appId: options.appId, privateKey: options.privateKey, Octokit: Client });
   }
 
+  /** A client with the permissions of the installation in that repository. */
+  private async clientFor(owner: string, repo: string) {
+    const { data } = await this.app.octokit.request("GET /repos/{owner}/{repo}/installation", { owner, repo });
+    return this.app.getInstallationOctokit(data.id);
+  }
+
+  private async ensureLabel(github: Awaited<ReturnType<GitHubIssueTracker["clientFor"]>>, fullName: string, name: string) {
+    if (this.labels.has(`${fullName} ${name}`)) return;
+    const [owner, repo] = fullName.split("/") as [string, string];
+    try {
+      await github.request("POST /repos/{owner}/{repo}/labels", { owner, repo, name, color: LABEL_COLOR });
+    } catch (error) {
+      // 422: it already exists.
+      if ((error as RequestFailure).status !== 422) throw error;
+    }
+    this.labels.add(`${fullName} ${name}`);
+  }
+
+  async updateIssue(issue: { repo: string; number: number }, comment: CommentContent): Promise<void> {
+    const [owner, repo] = issue.repo.split("/") as [string, string];
+    const at = { owner, repo, issue_number: issue.number };
+    try {
+      const github = await this.clientFor(owner, repo);
+      let commented = false;
+      for (let page = 1; !commented && page <= MAX_PAGES; page++) {
+        const { data } = await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at, per_page: PAGE, page });
+        commented = data.some((c) => c.body?.includes(comment.marker));
+        if (data.length < PAGE) break;
+      }
+      if (!commented) await github.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at, body: comment.body });
+
+      const { data: current } = await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", at);
+      const names = current.map((label) => label.name);
+      if (names.includes(comment.priorityLabel)) return;
+      await this.ensureLabel(github, issue.repo, comment.priorityLabel);
+      await github.request("PUT /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+        ...at,
+        labels: [...names.filter((name) => !name.startsWith("priority:")), comment.priorityLabel],
+      });
+    } catch (error) {
+      throw rateLimit(error) ?? error;
+    }
+  }
+
   async upsertIssue(issue: IssueContent): Promise<IssueRef> {
     const [owner, repo] = issue.repo.split("/") as [string, string];
     try {
-      const { data: installation } = await this.app.octokit.request("GET /repos/{owner}/{repo}/installation", { owner, repo });
-      const github = await this.app.getInstallationOctokit(installation.id);
+      const github = await this.clientFor(owner, repo);
       // The list API, unlike search, shows an issue as soon as it is created.
       const { data: recent } = await github.request("GET /repos/{owner}/{repo}/issues", {
         owner,
@@ -93,16 +140,7 @@ export class GitHubIssueTracker implements IssueTracker {
       const existing = (recent as Issue[]).find((i) => i.body?.includes(issue.marker));
       if (existing) return { repo: issue.repo, number: existing.number, url: existing.html_url };
 
-      for (const name of issue.labels) {
-        if (this.labels.has(`${issue.repo} ${name}`)) continue;
-        try {
-          await github.request("POST /repos/{owner}/{repo}/labels", { owner, repo, name, color: LABEL_COLOR });
-        } catch (error) {
-          // 422: it already exists.
-          if ((error as RequestFailure).status !== 422) throw error;
-        }
-        this.labels.add(`${issue.repo} ${name}`);
-      }
+      for (const name of issue.labels) await this.ensureLabel(github, issue.repo, name);
 
       const { data } = await github.request("POST /repos/{owner}/{repo}/issues", {
         owner,

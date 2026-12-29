@@ -38,8 +38,13 @@ export function summaryMessage(
   classification: Classification | null,
   urgency: UrgencyResult | null,
   profile: SystemProfile,
+  alreadyKnown = false,
 ): string {
-  const lines = ["Thanks, we have recorded your report and a person will review it."];
+  const lines = [
+    alreadyKnown
+      ? "Thanks. Others have reported this problem already; we have added your report to it."
+      : "Thanks, we have recorded your report and a person will review it.",
+  ];
   if (urgency && classification && classification.layer.value !== "unknown") {
     const service = profile.services.find((s) => s.id === classification.service.value);
     lines.push(`Priority: ${urgency.priority}.`);

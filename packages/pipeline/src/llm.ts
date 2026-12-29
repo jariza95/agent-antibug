@@ -1,6 +1,7 @@
 /** Calls to the generative model, always through LiteLLM. */
 import { Agent, StructuredOutputError, type ContentBlock, type Model } from "@strands-agents/sdk";
 import { OpenAIModel } from "@strands-agents/sdk/models/openai";
+import OpenAI from "openai";
 import type { z } from "zod";
 
 /** A model behind the LiteLLM proxy (`LITELLM_URL` and `LITELLM_MASTER_KEY`), by its alias. */
@@ -15,6 +16,23 @@ export function createLlm(alias: string, env: NodeJS.ProcessEnv = process.env): 
     temperature: 0,
     clientConfig: { baseURL: `${url}/v1`, maxRetries: 3, timeout: 60_000 },
   });
+}
+
+/** Embeddings through LiteLLM's `antibug-embed`, with `EMBEDDING_DIM` numbers. */
+export function createEmbedder(env: NodeJS.ProcessEnv = process.env): (text: string) => Promise<number[]> {
+  const apiKey = env["LITELLM_MASTER_KEY"];
+  if (!apiKey) throw new Error("LITELLM_MASTER_KEY is not set (see deploy/.env.example)");
+  const url = (env["LITELLM_URL"] || "http://localhost:4000").replace(/\/+$/, "");
+  const dimensions = Number(env["EMBEDDING_DIM"]) || 1536;
+  const client = new OpenAI({ apiKey, baseURL: `${url}/v1`, maxRetries: 3, timeout: 60_000 });
+  return async (text) => {
+    const response = await client.embeddings.create({ model: "antibug-embed", input: text, encoding_format: "float" });
+    const embedding = response.data[0]?.embedding;
+    if (embedding?.length !== dimensions) {
+      throw new Error(`the embedding model returned ${embedding?.length ?? 0} numbers, but EMBEDDING_DIM is ${dimensions}`);
+    }
+    return embedding;
+  };
 }
 
 export const createChatModel = (env: NodeJS.ProcessEnv = process.env): Model => createLlm("antibug-chat", env);

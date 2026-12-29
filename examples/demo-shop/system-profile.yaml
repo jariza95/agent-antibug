@@ -112,7 +112,7 @@ criticalFlows:
 thresholds:
   complete: 0.2
   aiFixConfidence: 0.85
-  dedup: 0.8
+  dedup: 0.5
   knownIssue: 0.85
   reviewQueue: 0.7
 

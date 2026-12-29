@@ -109,3 +109,33 @@ export function buildIssue(input: IssueInput, profile: SystemProfile): IssueCont
     marker,
   };
 }
+
+export interface CommentInput {
+  incidentId: string;
+  reportId: string;
+  reportCount: number;
+  symptom: string | null;
+  errorMessages: string[];
+  urgency: UrgencyResult;
+}
+
+export interface CommentContent {
+  body: string;
+  /** Hidden in the body, so that a retry does not comment twice. */
+  marker: string;
+  /** Replaces the `priority:` label of the issue. */
+  priorityLabel: string;
+}
+
+/** Added to the issue when another report joins the incident (R11.5). */
+export function buildComment(input: CommentInput): CommentContent {
+  const marker = `<!-- antibug:report:${input.reportId} -->`;
+  const facts = [input.symptom && `Symptom: ${input.symptom}`, ...input.errorMessages].filter(Boolean).join("\n");
+  const body = [
+    marker,
+    `Another report of this incident (${input.reportCount} in total).`,
+    ...(facts ? [codeBlock(facts)] : []),
+    input.urgency.explanation,
+  ].join("\n\n");
+  return { marker, body: scrubSecrets(body), priorityLabel: `priority:${input.urgency.priority}` };
+}

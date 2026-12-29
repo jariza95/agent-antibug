@@ -216,3 +216,21 @@ This run stopped at the daily quota of the free Gemini tier (500 requests per mo
 - **Screenshots (33 reports).** Sending the image to the Decider changed accuracy little (service 73 % against 70 %, complete 91 % against 82 %) and made calibration worse for layer, complete and blocked. Too few reports to decide.
 - **Server outages.** Of 9 real outages, one was answered `server_outage` with a confidence of 0.5 or more and none with 0.6 or more, so `urgency.serverOutageConfidence: 0.7` practically never applies.
 - **Thresholds were not written.** Those fitted on the calibration block did not hold on the evaluation block (layer: 92 % precision fitted, 72 % measured).
+
+## 11. Duplicate reports (Task 14, 2026-12-29)
+
+Two checks on English synthetic reports of the calibration block, with `gemini-embedding-2` and the Decider on CPU. The texts were the reports themselves, not the extracted symptoms the pipeline compares, and the samples are small.
+
+| Embeddings: 40 reports of 10 bugs | Same bug (60 pairs) | Different bugs (720 pairs) |
+|---|---|---|
+| Median cosine similarity | 0.83 | 0.69 |
+| Similarity of 0.80 or more (`dedup.minSimilarity`) | 83 % | 1 % |
+| Similarity of 0.75 or more | 100 % | 8 % |
+
+| Decider "same bug?": 12 pairs of each | Same bug | Different bugs |
+|---|---|---|
+| Range of the probability of yes | 0.57 to 0.84 | 0.00 to 0.14 |
+| Above 0.8 | 1 of 12 | 0 of 12 |
+| Above 0.5 | 12 of 12 | 0 of 12 |
+
+`thresholds.dedup` went from 0.8 to 0.5: at 0.8 duplicates would almost never have been joined. `agent-antibug eval --dedup` measures precision and recall of the whole process. In a first run of the whole system, the same bug reported in Spanish and in English became one incident; the Decider answered 0.58, so the margin over 0.5 can be small.

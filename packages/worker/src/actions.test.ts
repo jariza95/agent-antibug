@@ -19,6 +19,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
   const opened: IssueContent[] = [];
   const recorded: string[] = [];
   const logs: string[] = [];
+  const updated: string[] = [];
   const incident: IncidentActions = {
     incidentId: "i1",
     reportId: "r1",
@@ -36,20 +37,23 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
     reportCount: 1,
     needsReview: false,
     paged: false,
-    hasIssue: false,
+    issue: null,
+    pending: [],
     ...options.incident,
   };
   const deps: ActionDeps = {
     store: {
       getIncidentActions: async () => incident,
       recordPage: async () => void recorded.push("page"),
-      recordIssue: async (_id, issue) => void recorded.push(`issue ${issue.number}`),
+      recordIssue: async (_id, issue, covered = []) => void recorded.push([`issue ${issue.number}`, ...covered].join(" ")),
+      recordComment: async (_id, reportId) => void recorded.push(`comment ${reportId}`),
     },
     queue: { notify: async (job) => void sent.push(job), fix: async (id) => void fixes.push(id) },
     channels: channelRegistry(options.noChannel ? [] : [{ kind: "slack" } as ChannelAdapter]),
     tracker: options.noTracker
       ? null
       : {
+          updateIssue: async (ref, comment) => void updated.push(`#${ref.number} ${comment.priorityLabel} ${comment.marker}`),
           upsertIssue: async (issue) => {
             opened.push(issue);
             return { repo: issue.repo, number: 5, url: "u" };
@@ -57,7 +61,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
         },
     log: (_level, message) => void logs.push(message),
   };
-  return { run: () => runIncidentActions("i1", profile, deps), sent, fixes, opened, recorded, logs };
+  return { run: () => runIncidentActions("i1", profile, deps), sent, fixes, opened, recorded, updated, logs };
 }
 
 describe("runIncidentActions", () => {
@@ -89,10 +93,28 @@ describe("runIncidentActions", () => {
   });
 
   it("does not repeat what was already done", async () => {
-    const { run, sent, opened } = setup("page", { incident: { paged: true, hasIssue: true } });
+    const { run, sent, opened, updated } = setup("page", { incident: { paged: true, issue: { repo: "a/b", number: 3 } } });
     await run();
     expect(sent).toEqual([]);
     expect(opened).toEqual([]);
+    expect(updated).toEqual([]);
+  });
+
+  const joined = { reportId: "r2", symptom: "Same here", errorMessages: [] };
+
+  it("comments on the existing issue for each report that joined", async () => {
+    const { run, updated, recorded, opened } = setup("human", { incident: { issue: { repo: "a/b", number: 3 }, pending: [joined] } });
+    await run();
+    expect(opened).toEqual([]);
+    expect(updated).toEqual([expect.stringMatching(/^#3 priority:P\d <!-- antibug:report:r2 -->$/)]);
+    expect(recorded).toEqual(["comment r2"]);
+  });
+
+  it("counts the joined reports in an issue that is only now created", async () => {
+    const { run, updated, recorded } = setup("human", { incident: { pending: [joined] } });
+    await run();
+    expect(updated).toEqual([]);
+    expect(recorded).toEqual(["issue 5 r2"]);
   });
 
   it("works without GitHub, and says when nobody could be paged", async () => {

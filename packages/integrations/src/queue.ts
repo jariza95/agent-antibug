@@ -42,6 +42,8 @@ export interface OutboxJob {
 
 export interface IncidentJob {
   incidentId: string;
+  /** A report that just joined the incident. */
+  reportId?: string;
 }
 
 export interface DeadJob {
@@ -100,12 +102,13 @@ export class TriageQueue {
   }
 
   /** Runs what follows from the route of an incident. */
-  async act(incidentId: string): Promise<void> {
+  async act(incidentId: string, reportId?: string): Promise<void> {
     await this.incidents.add(
       "act",
-      { incidentId },
+      { incidentId, ...(reportId ? { reportId } : {}) },
       // Finished jobs are removed, so that the incident can be queued again later.
-      { jobId: incidentId, attempts: 6, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true },
+      // A report that joins has its own job: the one of the incident may be running already.
+      { jobId: reportId ? `${incidentId}.${reportId}` : incidentId, attempts: 6, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true },
     );
   }
 

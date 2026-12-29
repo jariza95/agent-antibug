@@ -31,6 +31,8 @@ export interface EvalRecord extends Configuration {
   flags: string[];
   /** `null` when the pipeline did not get to the Decider. */
   answers: Record<string, Answer> | null;
+  /** What deduplication compares. */
+  facts: { symptom: string; errorMessages: string[] } | null;
 }
 
 export interface EvalDeps {
@@ -39,6 +41,8 @@ export interface EvalDeps {
   /** One per Decider model to compare (R16.5). */
   deciders: Record<string, DecisionEngine>;
   pii: PiiScrubber;
+  /** Needed to measure deduplication. */
+  embed?: (text: string) => Promise<number[]>;
 }
 
 export interface RunOptions {
@@ -120,6 +124,7 @@ export async function runEvaluation(options: RunOptions): Promise<RunResult> {
       detected: outcome.report.language ?? null,
       flags,
       answers: flags.includes("classification_failed") ? null : (engine.last?.answers ?? null),
+      facts: outcome.extraction && { symptom: outcome.extraction.symptom, errorMessages: outcome.extraction.errorMessages },
     };
   }
 

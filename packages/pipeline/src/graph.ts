@@ -1,15 +1,17 @@
-/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → urgency → route` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → dedup → urgency → route` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
   computeUrgency,
   decideRoute,
+  joinedUrgencyInput,
   ExtractionSchema,
   urgencyInput,
   type BugReport,
   type AcceptedAttachment,
   type Classification,
   type Extraction,
+  stricterRoute,
   type ReportFlag,
   type RoutingDecision,
   type SystemProfile,
@@ -19,6 +21,7 @@ import {
 import type { DecisionEngine } from "@antibug/decider";
 import type { PiiScrubber } from "@antibug/integrations";
 import { classify, unclassified } from "./classify";
+import { confirmDuplicate, embeddingText, type DedupDeps, type Duplicate } from "./dedup";
 import { detectLanguage, detectLocally, toEnglish } from "./language";
 import { asUserReport, DATA_RULE, extractWith } from "./llm";
 import { describeImage, describeScreenshots, scrubVision } from "./vision";
@@ -29,6 +32,8 @@ export interface TriageDeps {
   pii: PiiScrubber;
   /** A vision model by its LiteLLM alias. Without it, screenshots are not read. */
   vision?: (alias: string) => Model;
+  /** Without it, every report opens its own incident. */
+  dedup?: DedupDeps;
   /** Failures, without any report content. */
   log?: (node: string, message: string) => void;
 }
@@ -40,6 +45,10 @@ export interface TriageOutcome {
   /** `null` when nothing could be processed. */
   urgency: UrgencyResult | null;
   route: RoutingDecision | null;
+  /** `null` if the report was not compared with other incidents. */
+  embedding: number[] | null;
+  /** The open incident the report belongs to. */
+  duplicate: Duplicate | null;
 }
 
 export interface Conversation {
@@ -203,9 +212,24 @@ const classifyStep: Step = async (context) => {
     context.classification = unclassified();
   }
 };
+/** A failure here only means a new incident (design.md §3.10). */
+const dedup: Step = async (context) => {
+  const { sanitized, profile, deps, extraction, classification } = context;
+  if (!deps.dedup || sanitized === undefined || !extraction || !classification) return;
+  try {
+    context.embedding = await deps.dedup.embed(embeddingText(extraction));
+    const candidates = await deps.dedup.candidates(context.embedding, profile.dedup);
+    context.duplicate = await confirmDuplicate(deps.decider, profile, extraction, candidates);
+  } catch (error) {
+    deps.log?.("dedup", error instanceof Error ? error.message : String(error));
+  }
+};
 /** Deterministic: no model is involved (R6.6). */
 const urgency: Step = async (context) => {
-  if (context.classification) context.urgency = computeUrgency(urgencyInput(context.classification), context.profile);
+  const { classification, duplicate, profile } = context;
+  if (!classification) return;
+  const input = duplicate ? joinedUrgencyInput(duplicate.candidate, classification) : urgencyInput(classification);
+  context.urgency = computeUrgency(input, profile);
 };
 
 /** Deterministic too (R7). */
@@ -217,7 +241,10 @@ const route: Step = async (context) => {
     flags: context.report.flags,
     profile: context.profile,
     ...context.conversation,
+    // The bug is already known: there is nothing to ask.
+    ...(context.duplicate ? { canAsk: false } : {}),
   });
+  if (context.duplicate) context.route = stricterRoute(context.duplicate.candidate.route, context.route);
 };
 
 /** A deterministic graph node that works on the context carried in `invocationState`. */
@@ -255,6 +282,7 @@ const STEPS: [id: string, step: Step][] = [
   ["pii_vision", piiVision],
   ["extract", extract],
   ["classify", classifyStep],
+  ["dedup", dedup],
   ["urgency", urgency],
   ["route", route],
 ];
@@ -277,6 +305,8 @@ export async function runTriage(
     classification: null,
     urgency: null,
     route: null,
+    embedding: null,
+    duplicate: null,
     conversation,
   };
   const graph = new Graph({
@@ -291,6 +321,6 @@ export async function runTriage(
     const reason = context.failure instanceof Error ? context.failure.message : result.status;
     throw new Error(`triage did not finish: ${reason}`);
   }
-  const { extraction, classification, urgency: priority, route: decision } = context;
-  return { report: context.report, extraction, classification, urgency: priority, route: decision };
+  const { extraction, classification, urgency: priority, route: decision, embedding, duplicate } = context;
+  return { report: context.report, extraction, classification, urgency: priority, route: decision, embedding, duplicate };
 }

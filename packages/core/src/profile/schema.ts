@@ -68,7 +68,8 @@ const ThresholdsSchema = z.strictObject({
   /** A report is incomplete below this. Measured in docs/spike-results.md. */
   complete: ratio.default(0.2),
   aiFixConfidence: ratio.default(0.85),
-  dedup: ratio.default(0.8),
+  /** Probability of "same bug" needed to join an incident. Measured in docs/spike-results.md. */
+  dedup: ratio.default(0.5),
   knownIssue: ratio.default(0.85),
   /** Below this confidence the incident goes to the review queue. */
   reviewQueue: ratio.default(0.7),

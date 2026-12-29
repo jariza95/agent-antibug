@@ -24,6 +24,12 @@ export interface TriageQuestions extends Record<string, Question> {
   blocked: Question;
 }
 
+/** Asked once per candidate incident (R9.3). */
+export const dedupQuestion = (): Question => ({
+  type: "noul",
+  instructions: "Do new_report and existing_incident describe the same bug, so that one fix would solve both?",
+});
+
 export function triageQuestions(profile: SystemProfile): TriageQuestions {
   const services = Object.fromEntries(profile.services.map((s) => [s.id, `${s.name}. ${s.description}`]));
   return {

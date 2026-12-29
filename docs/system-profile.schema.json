@@ -250,7 +250,7 @@
           "maximum": 1
         },
         "dedup": {
-          "default": 0.8,
+          "default": 0.5,
           "type": "number",
           "minimum": 0,
           "maximum": 1

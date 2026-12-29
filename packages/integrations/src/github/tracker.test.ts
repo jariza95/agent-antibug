@@ -105,6 +105,32 @@ describe("GitHubIssueTracker", () => {
     expect(error).toMatchObject({ status });
   });
 
+  const comment = { marker: "<!-- antibug:report:r2 -->", body: "<!-- antibug:report:r2 -->\nAnother report", priorityLabel: "priority:P0" };
+  const updateRoutes: Record<string, Reply> = {
+    "GET /repos/demo/shop/issues/42/comments": [200, []],
+    "POST /repos/demo/shop/issues/42/comments": [201, {}],
+    "GET /repos/demo/shop/issues/42/labels": [200, [{ name: "antibug" }, { name: "priority:P2" }, { name: "wontfix" }]],
+    "PUT /repos/demo/shop/issues/42/labels": [200, []],
+  };
+
+  it("comments and replaces the priority label, keeping what people added", async () => {
+    const { tracker, calls } = github(updateRoutes);
+    await tracker.updateIssue({ repo: "demo/shop", number: 42 }, comment);
+    const sent = (method: string, path: string) => calls.find((c) => c.method === method && c.path.endsWith(path))?.body;
+    expect(sent("POST", "/issues/42/comments")).toEqual({ body: comment.body });
+    expect(sent("PUT", "/issues/42/labels")).toEqual({ labels: ["antibug", "wontfix", "priority:P0"] });
+  });
+
+  it("does not comment twice, nor touch labels that are right", async () => {
+    const { tracker, calls } = github({
+      ...updateRoutes,
+      "GET /repos/demo/shop/issues/42/comments": [200, [{ body: comment.body }]],
+      "GET /repos/demo/shop/issues/42/labels": [200, [{ name: "priority:P0" }]],
+    });
+    await tracker.updateIssue({ repo: "demo/shop", number: 42 }, comment);
+    expect(calls.filter((c) => (c.method === "POST" && c.path.startsWith("/repos/")) || c.method === "PUT")).toEqual([]);
+  });
+
   it("is optional, but needs both settings", () => {
     expect(createIssueTracker({})).toBeNull();
     expect(() => createIssueTracker({ GITHUB_APP_ID: "1" })).toThrow(/both/);

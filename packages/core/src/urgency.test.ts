@@ -3,7 +3,9 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseProfile } from "./profile/parse";
-import { computeUrgency, PRIORITIES, propagation, urgencyInput, type UrgencyInput } from "./urgency";
+import type { IncidentCandidate } from "./models/incident";
+import type { Classification } from "./models/triage";
+import { computeUrgency, joinedUrgencyInput, PRIORITIES, propagation, urgencyInput, type UrgencyInput } from "./urgency";
 
 const parsed = parseProfile(
   readFileSync(fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
@@ -102,10 +104,11 @@ describe("computeUrgency", () => {
     expect(outage.explanation).toContain("Server outage: criticality and propagation counted in full.");
   });
 
-  it("uses the most blocked reporter and the median frustration", () => {
+  it("uses the most blocked and the most frustrated reporter", () => {
     const input = { ...nothing, blocked: [0.1, 0.9], frustration: [0, 3, 3] };
     expect(factor(input, "blocked").raw).toBe(0.9);
     expect(factor(input, "frustration").raw).toBe(3);
+    expect(factor({ ...nothing, frustration: [0, 0, 2] }, "frustration").raw).toBe(2);
   });
 
   it("builds the input of a new report from its classification", () => {
@@ -149,6 +152,49 @@ describe("computeUrgency", () => {
         expect(rank(next)).toBeLessThanOrEqual(rank(input));
         expect(computeUrgency(next, profile).score).toBeGreaterThanOrEqual(computeUrgency(input, profile).score);
       }),
+    );
+  });
+
+  it("never lowers the score of an incident when a report joins it (R6.7)", () => {
+    const scored = { value: "unknown", confidence: 1, probabilities: {} };
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...profile.services.map((s) => s.id), "unknown"),
+        fc.tuple(level, probability, level),
+        fc.tuple(level, probability, level),
+        fc.nat(100).map((n) => n + 1),
+        fc.constantFrom("backend", "server_outage"),
+        (serviceId, [severity, blocked, frustration], [ownSeverity, ownBlocked, ownFrustration], reportCount, layer) => {
+          const incident: IncidentCandidate = {
+            incidentId: "i",
+            similarity: 1,
+            title: "t",
+            serviceId,
+            symptom: "s",
+            errorMessages: [],
+            severity: { level: severity, label: "" },
+            blocked: [blocked],
+            frustration: [frustration],
+            reportCount,
+            hasWorkaround: false,
+            route: { route: "human", ruleId: "r", explanation: "e" },
+          };
+          const report: Classification = {
+            layer: { ...scored, value: layer as "backend" },
+            service: scored,
+            severity: { level: ownSeverity, label: "", confidence: 1 },
+            frustration: { level: ownFrustration, label: "", confidence: 1 },
+            complete: 1,
+            blocked: ownBlocked,
+          };
+          const before = computeUrgency(
+            { serviceId, severity: incident.severity, blocked: [blocked], frustration: [frustration], reportCount },
+            profile,
+          );
+          const after = computeUrgency(joinedUrgencyInput(incident, report), profile);
+          expect(after.score).toBeGreaterThanOrEqual(before.score);
+        },
+      ),
     );
   });
 

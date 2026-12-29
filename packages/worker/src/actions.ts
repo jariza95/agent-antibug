@@ -1,11 +1,11 @@
-/** What a new incident sets off, according to its route: page alert, fix job and GitHub issue. */
+/** What an incident sets off, according to its route: page alert, fix job and GitHub issue or comment. */
 import type { ChannelRegistry } from "@antibug/channels";
-import { buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
+import { buildComment, buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
 import type { Store } from "@antibug/db";
 import type { IssueTracker, TriageQueue } from "@antibug/integrations";
 
 export interface ActionDeps {
-  store: Pick<Store, "getIncidentActions" | "recordPage" | "recordIssue">;
+  store: Pick<Store, "getIncidentActions" | "recordPage" | "recordIssue" | "recordComment">;
   queue: Pick<TriageQueue, "notify" | "fix">;
   channels: ChannelRegistry;
   /** `null` while GitHub is not configured. */
@@ -37,9 +37,17 @@ export async function runIncidentActions(incidentId: string, profile: SystemProf
 
   if (incident.route.route === "ai_fix") await deps.queue.fix(incidentId);
 
-  if (deps.tracker && !incident.hasIssue) {
+  if (!deps.tracker) return;
+  if (!incident.issue) {
     const issue = await deps.tracker.upsertIssue(buildIssue(incident, profile));
-    await deps.store.recordIssue(incidentId, issue);
+    await deps.store.recordIssue(incidentId, issue, incident.pending.map((p) => p.reportId));
     deps.log("info", "issue created", { incidentId, repo: issue.repo, issue: issue.number });
+    return;
+  }
+  for (const report of incident.pending) {
+    const { urgency, reportCount } = incident;
+    await deps.tracker.updateIssue(incident.issue, buildComment({ ...report, incidentId, urgency, reportCount }));
+    await deps.store.recordComment(incidentId, report.reportId);
+    deps.log("info", "issue updated", { incidentId, issue: incident.issue.number });
   }
 }

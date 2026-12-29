@@ -105,6 +105,8 @@ export async function processReport(
     classification: outcome.classification,
     urgency: outcome.urgency,
     route: outcome.route,
+    embedding: outcome.embedding,
+    duplicateOf: outcome.duplicate?.candidate.incidentId ?? null,
     needsReview: needsReview(outcome.classification, outcome.report.flags, profile),
     status: unavailable ? "failed" : ask ? "awaiting_info" : "triaged",
     followUpRounds: round,
@@ -119,11 +121,15 @@ export async function processReport(
   });
   if (ask) return { status: "awaiting_info" };
   // If this is lost, the reconciliation job finds the incident.
-  if (incidentId) await deps.queue.act(incidentId);
+  if (incidentId) {
+    const joined = incidentId === outcome.duplicate?.candidate.incidentId;
+    await (joined ? deps.queue.act(incidentId, reportId) : deps.queue.act(incidentId));
+  }
 
   if (adapter) {
     // With Presidio unavailable nothing may go to the language model: the message stays in English.
-    const english = summaryMessage(outcome.classification, outcome.urgency, profile);
+    const known = incidentId !== null && incidentId === outcome.duplicate?.candidate.incidentId;
+    const english = summaryMessage(outcome.classification, outcome.urgency, profile, known);
     const text = unavailable ? english : await translated(deps, english, outcome.report.language);
     await deps.queue.notify({ reportId, kind: "triage_summary", text }, "summary");
   }

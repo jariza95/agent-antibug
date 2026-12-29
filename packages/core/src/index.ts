@@ -7,3 +7,4 @@ export * from "./logging";
 export * from "./language";
 export * from "./routing";
 export * from "./issue";
+export * from "./models/incident";

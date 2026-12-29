@@ -1,21 +1,33 @@
 /** What the API and the worker read and write. */
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { v7 as uuid } from "uuid";
-import type {
-  Attachment,
-  BugReport,
-  Classification,
-  Extraction,
-  IssueInput,
-  Priority,
-  ReportFlag,
-  RoutingDecision,
-  UrgencyResult,
-  VisionAnalysis,
+import {
+  stricterRoute,
+  type Attachment,
+  type BugReport,
+  type Classification,
+  type Extraction,
+  type IncidentCandidate,
+  type IssueInput,
+  type Priority,
+  type ReportFlag,
+  type RoutingDecision,
+  type UrgencyResult,
+  type VisionAnalysis,
 } from "@antibug/core";
 import type { FieldCipher } from "./crypto";
-import { attachments, auditLog, decisionsLog, followUps, incidentEvents, incidents, reports, triageResults } from "./schema";
+import {
+  attachments,
+  auditLog,
+  decisionsLog,
+  followUps,
+  incidentEvents,
+  incidents,
+  notifications,
+  reports,
+  triageResults,
+} from "./schema";
 
 export type ReportStatus = "queued" | "awaiting_info" | "triaged" | "failed";
 
@@ -50,6 +62,10 @@ export interface TriageRecord {
   status: Extract<ReportStatus, "awaiting_info" | "triaged" | "failed">;
   /** Rounds of questions, counting the one about to be asked. */
   followUpRounds: number;
+  /** Embedding of the symptom, kept on a new incident. */
+  embedding: number[] | null;
+  /** The open incident the report joins instead of opening one. */
+  duplicateOf: string | null;
   versions: Versions;
   decisions: Decision[];
   durationMs: number;
@@ -97,12 +113,20 @@ export interface ReportView extends ReportSummary {
   } | null;
 }
 
+/** A report that joined an incident and is not yet on its issue. */
+export interface PendingReport {
+  reportId: string;
+  symptom: string | null;
+  errorMessages: string[];
+}
+
 /** An incident as the actions that follow its creation need it. */
 export interface IncidentActions extends IssueInput {
   /** The first report, whose channel receives nothing from this. */
   reportId: string;
   paged: boolean;
-  hasIssue: boolean;
+  issue: { repo: string; number: number } | null;
+  pending: PendingReport[];
 }
 
 export interface IncidentView {
@@ -127,6 +151,13 @@ const idempotencyKey = (report: BugReport) =>
   `${report.channel.kind}:${report.channel.workspaceId}:${report.channel.messageId}`;
 
 const MAX_TITLE = 200;
+
+/** An event may name a report of another client. */
+function withoutReport(after: unknown): unknown {
+  if (after === null || typeof after !== "object") return after;
+  const { reportId: _reportId, ...rest } = after as Record<string, unknown>;
+  return rest;
+}
 
 function attachmentRow(reportId: string, a: Attachment, position: number, sourceId?: string) {
   const common = { id: a.id, reportId, position, status: a.status, bytes: a.bytes, sourceId: sourceId ?? null };
@@ -346,7 +377,38 @@ export class Store {
       if (!current || current.status === "triaged") return null;
 
       let incidentId: string | null = null;
-      if (classification && urgency && record.status === "triaged") {
+      const route = record.route;
+      const joins = record.status === "triaged" && record.duplicateOf !== null && classification !== null && urgency !== null;
+      // Closed meanwhile: the report opens a new incident.
+      const [open] = joins
+        ? await tx
+            .select()
+            .from(incidents)
+            .where(and(eq(incidents.id, record.duplicateOf!), inArray(incidents.status, ["open", "sync_pending"])))
+            .for("update")
+        : [];
+      if (open && urgency && route) {
+        incidentId = open.id;
+        await tx
+          .update(incidents)
+          .set({
+            priority: urgency.priority,
+            urgency,
+            route: stricterRoute(open.route as RoutingDecision, route),
+            needsReview: open.needsReview || record.needsReview,
+            reportCount: open.reportCount + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(incidents.id, open.id));
+        await tx.insert(incidentEvents).values({
+          id: uuid(),
+          incidentId,
+          type: "report_joined",
+          before: { priority: open.priority },
+          after: { priority: urgency.priority, reportId: report.id },
+          actor: "system",
+        });
+      } else if (classification && urgency && record.status === "triaged") {
         incidentId = uuid();
         const title = (record.extraction?.symptom ?? report.textEn ?? "Report without a summary").slice(0, MAX_TITLE);
         await tx.insert(incidents).values({
@@ -359,6 +421,7 @@ export class Store {
           urgency,
           route: record.route,
           needsReview: record.needsReview,
+          embedding: record.embedding,
         });
         await tx.insert(incidentEvents).values({
           id: uuid(),
@@ -366,6 +429,18 @@ export class Store {
           type: "created",
           after: { priority: urgency.priority, serviceId: classification.service.value },
           actor: "system",
+        });
+      }
+
+      // Whoever wrote through a channel that can be answered is told when it is resolved (R9.5).
+      if (incidentId && report.channel.kind !== "api") {
+        await tx.insert(notifications).values({
+          id: uuid(),
+          incidentId,
+          reportId: report.id,
+          kind: "resolved",
+          language: report.language ?? "en",
+          status: "pending",
         });
       }
 
@@ -463,22 +538,87 @@ export class Store {
     };
   }
 
+  /** Open incidents similar to a new report, the most similar first (R9.2). */
+  async findSimilarIncidents(
+    embedding: number[],
+    options: { windowHours: number; minSimilarity: number; maxCandidates: number },
+  ): Promise<IncidentCandidate[]> {
+    const distance = sql`${incidents.embedding} <=> ${JSON.stringify(embedding)}::vector`;
+    const rows = await this.db
+      .select({
+        id: incidents.id,
+        title: incidents.title,
+        serviceId: incidents.serviceId,
+        route: incidents.route,
+        reportCount: incidents.reportCount,
+        hasWorkaround: incidents.hasWorkaround,
+        similarity: sql<number>`1 - (${distance})`,
+      })
+      .from(incidents)
+      .where(
+        and(
+          inArray(incidents.status, ["open", "sync_pending"]),
+          isNotNull(incidents.route),
+          gt(incidents.updatedAt, new Date(Date.now() - options.windowHours * 3_600_000)),
+          sql`1 - (${distance}) >= ${options.minSimilarity}`,
+        ),
+      )
+      .orderBy(distance)
+      .limit(options.maxCandidates);
+
+    const candidates: IncidentCandidate[] = [];
+    for (const row of rows) {
+      const triages = await this.db
+        .select({ extraction: triageResults.extraction, classification: triageResults.classification })
+        .from(triageResults)
+        .where(eq(triageResults.incidentId, row.id))
+        .orderBy(asc(triageResults.createdAt));
+      const classifications = triages.flatMap((t) => (t.classification ? [t.classification as Classification] : []));
+      const first = triages[0]?.extraction as Extraction | null | undefined;
+      const worst = classifications.reduce(
+        (max, c) => (c.severity.level > max.level ? { level: c.severity.level, label: c.severity.label } : max),
+        { level: 0, label: "cosmetic" },
+      );
+      const outages = classifications.filter((c) => c.layer.value === "server_outage").map((c) => c.layer.confidence);
+      candidates.push({
+        incidentId: row.id,
+        similarity: Number(row.similarity),
+        title: row.title,
+        serviceId: row.serviceId,
+        symptom: first?.symptom ?? row.title,
+        errorMessages: first?.errorMessages ?? [],
+        severity: worst,
+        blocked: classifications.map((c) => c.blocked),
+        frustration: classifications.map((c) => c.frustration.level),
+        reportCount: row.reportCount,
+        hasWorkaround: row.hasWorkaround,
+        ...(outages.length > 0 ? { outageConfidence: Math.max(...outages) } : {}),
+        route: row.route as RoutingDecision,
+      });
+    }
+    return candidates;
+  }
+
   async getIncidentActions(id: string): Promise<IncidentActions | null> {
     const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id));
     if (!row || !row.route) return null;
-    const [triage] = await this.db
+    const triages = await this.db
       .select()
       .from(triageResults)
       .where(eq(triageResults.incidentId, id))
-      .orderBy(asc(triageResults.createdAt))
-      .limit(1);
+      .orderBy(asc(triageResults.createdAt));
+    const events = await this.db
+      .select({ type: incidentEvents.type, after: incidentEvents.after })
+      .from(incidentEvents)
+      .where(eq(incidentEvents.incidentId, id));
+    const reportsIn = (type: string) =>
+      new Set(events.filter((e) => e.type === type).map((e) => (e.after as { reportId: string }).reportId));
+    const joined = reportsIn("report_joined");
+    const commented = reportsIn("issue_commented");
+    // The first report of the incident is the one that did not join it.
+    const triage = triages.find((t) => !joined.has(t.reportId));
     if (!triage) return null;
     const files = await this.db.select().from(attachments).where(eq(attachments.reportId, triage.reportId)).orderBy(asc(attachments.position));
-    const paged = await this.db
-      .select({ id: incidentEvents.id })
-      .from(incidentEvents)
-      .where(and(eq(incidentEvents.incidentId, id), eq(incidentEvents.type, "paged")))
-      .limit(1);
     return {
       incidentId: id,
       reportId: triage.reportId,
@@ -493,16 +633,37 @@ export class Store {
       flags: triage.flags,
       reportCount: row.reportCount,
       needsReview: row.needsReview,
-      paged: paged.length > 0,
-      hasIssue: row.githubIssue !== null,
+      paged: events.some((e) => e.type === "paged"),
+      issue: row.githubRepo && row.githubIssue !== null ? { repo: row.githubRepo, number: row.githubIssue } : null,
+      pending: triages
+        .filter((t) => joined.has(t.reportId) && !commented.has(t.reportId))
+        .map((t) => {
+          const extraction = t.extraction as Extraction | null;
+          return { reportId: t.reportId, symptom: extraction?.symptom ?? null, errorMessages: extraction?.errorMessages ?? [] };
+        }),
     };
   }
 
+  /** A joined report is now on the issue. */
+  async recordComment(incidentId: string, reportId: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "issue_commented", after: { reportId }, actor: "system" });
+      await tx
+        .update(incidents)
+        .set({ status: "open" })
+        .where(and(eq(incidents.id, incidentId), eq(incidents.status, "sync_pending")));
+    });
+  }
   async recordPage(incidentId: string): Promise<void> {
     await this.db.insert(incidentEvents).values({ id: uuid(), incidentId, type: "paged", actor: "system" });
   }
 
-  async recordIssue(incidentId: string, issue: { repo: string; number: number; url: string }): Promise<void> {
+  /** `covered`: the joined reports already counted in the new issue. */
+  async recordIssue(
+    incidentId: string,
+    issue: { repo: string; number: number; url: string },
+    covered: readonly string[] = [],
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx
         .update(incidents)
@@ -514,16 +675,19 @@ export class Store {
         })
         .where(eq(incidents.id, incidentId));
       await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "issue_created", after: issue, actor: "system" });
+      for (const reportId of covered) {
+        await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "issue_commented", after: { reportId }, actor: "system" });
+      }
       await tx.insert(auditLog).values({ id: uuid(), actor: "system", action: "github.issue_created", target: incidentId, metadata: issue });
     });
   }
 
-  /** Its issue could not be created; the reconciliation job tries again (R11.7). */
+  /** GitHub could not be updated; the reconciliation job tries again (R11.7). */
   async markSyncPending(incidentId: string): Promise<void> {
     await this.db
       .update(incidents)
       .set({ status: "sync_pending", updatedAt: new Date() })
-      .where(and(eq(incidents.id, incidentId), eq(incidents.status, "open"), isNull(incidents.githubIssue)));
+      .where(and(eq(incidents.id, incidentId), eq(incidents.status, "open")));
   }
 
   /**
@@ -536,12 +700,11 @@ export class Store {
       .from(incidents)
       .where(
         and(
-          isNull(incidents.githubIssue),
           isNotNull(incidents.route),
-          lt(incidents.createdAt, new Date(Date.now() - minAgeMs)),
+          lt(incidents.updatedAt, new Date(Date.now() - minAgeMs)),
           or(
             eq(incidents.status, "sync_pending"),
-            and(eq(incidents.status, "open"), gt(incidents.createdAt, new Date(Date.now() - 86_400_000))),
+            and(eq(incidents.status, "open"), isNull(incidents.githubIssue), gt(incidents.createdAt, new Date(Date.now() - 86_400_000))),
           ),
         ),
       )
@@ -550,7 +713,7 @@ export class Store {
     return rows.map((r) => r.id);
   }
 
-  /** `null` unless one of its reports came through this API key. */
+  /** `null` unless one of its reports came through this API key. Other clients' reports are not named. */
   async getIncident(id: string, apiKeyId: string): Promise<IncidentView | null> {
     const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id));
     if (!row) return null;
@@ -572,10 +735,16 @@ export class Store {
       needsReview: row.needsReview,
       github: row.githubRepo && row.githubIssue ? { repo: row.githubRepo, issue: row.githubIssue } : null,
       reportCount: row.reportCount,
-      reportIds: linked.map((r) => r.id),
+      reportIds: linked.filter((r) => r.channelKind === "api" && r.workspaceId === apiKeyId).map((r) => r.id),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      events: events.map((e) => ({ type: e.type, actor: e.actor, before: e.before, after: e.after, createdAt: e.createdAt.toISOString() })),
+      events: events.map((e) => ({
+        type: e.type,
+        actor: e.actor,
+        before: e.before,
+        after: withoutReport(e.after),
+        createdAt: e.createdAt.toISOString(),
+      })),
     };
   }
 }
