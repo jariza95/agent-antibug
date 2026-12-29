@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { APP_NAME, VERSION } from "@antibug/core";
 import { addClassifyCommand } from "./classify";
+import { addEvalCommand } from "./eval";
 import { addOnboardCommand } from "./onboard";
 import { addProfileCommands } from "./profile";
 import { addTriageCommand } from "./triage";
@@ -38,7 +39,7 @@ export function buildProgram(io: CliIo = defaultIo): Command {
   addOnboardCommand(program, io);
   addClassifyCommand(program, io);
   addTriageCommand(program, io);
+  addEvalCommand(program, io);
 
-  // `eval` and others are added in later tasks.
   return program;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { SERVICES } from "../../../../eval/dataset";
+import { SERVICES } from "../../../eval/src/dataset";
 import { describeProfile } from "./describe";
 import { ServiceGraph } from "./graph";
 import { parseProfile, type ProfileResult } from "./parse";

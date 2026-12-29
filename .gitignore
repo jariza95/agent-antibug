@@ -14,5 +14,7 @@ coverage/
 # Working files of the dataset review (regenerated)
 eval/generation/review-translations.json
 deploy/profile/
+# Answers cached by `agent-antibug eval`
+eval/cache/
 eval/review.csv
 eval/review-images.html

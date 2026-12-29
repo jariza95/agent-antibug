@@ -144,6 +144,28 @@ Only PNG, JPEG and WebP are accepted, judged by their content. Each image is re-
 
 > **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. For that reason `images.allowExternalLlm` is `false` by default: the vision step is skipped unless `images.localVisionModel` names a model of your own. Set it to `true` only if your screenshots may leave your machine.
 
+## Evaluate accuracy
+
+`eval` runs the whole pipeline on a labeled dataset and reports, for each question, accuracy, calibration error (ECE, 10 bins) and precision against coverage, by language and with or without a screenshot. With the services of [Triage a report](#triage-a-report) running:
+
+```bash
+pnpm agent-antibug eval --profile examples/demo-shop/system-profile.yaml --limit 100
+```
+
+| Option | Use |
+|---|---|
+| `--dataset <file>` | Labeled reports in the format of [`eval/dataset.jsonl`](eval/README.md), which is the default. |
+| `--limit <n>` | A fixed random sample of `n` reports. Without it, all of them. |
+| `--decider-input both` | Compares the Decider reading the translation with it reading the original text. |
+| `--only-images --compare-images` | Measures the reports with screenshots, with and without sending the image to the Decider. |
+| `--models name=url,...` | Compares Decider models, one server each. |
+| `--target-precision 0.9` | Precision the suggested thresholds must reach. |
+| `--write` | Writes the suggested `thresholds` (and `decider.input`) in the profile, which then has to be approved again. |
+
+The results go to `eval/results/<date>.md` and `.json`. Thresholds are fitted on the calibration block and checked on the evaluation block.
+
+Answers are cached in `eval/cache`, so a run that stops, for example at the daily quota of a provider, goes on where it was when repeated, and repeating a finished run costs nothing. Delete the folder after changing models behind the same name. `--llm-per-minute` (12 by default) keeps within a provider's rate limit. On an 8-core CPU, a report takes about 20 seconds for each Decider input.
+
 ## Report API
 
 Set at least one key in `deploy/.env`, as `name:secret` with a secret of 24 characters or more:
@@ -231,7 +253,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `eval`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

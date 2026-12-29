@@ -59,7 +59,7 @@ export interface Requirements {
   minPii: number;
   minInjection: number;
   /** Expected share per language, with a margin of ±5 points. */
-  languages: { es: number; en: number; ptFr: number };
+  languages: { es?: number; en?: number; ptFr?: number };
 }
 
 export const R16_7: Requirements = {

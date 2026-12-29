@@ -58,7 +58,7 @@ An agent does not replace a person, so `reviewed` stays `false`.
 
 ```sh
 pnpm eval:validate
-pnpm tsx eval/sample-accuracy.ts   # first accuracy figure; needs the services of the main README
+pnpm agent-antibug eval --profile examples/demo-shop/system-profile.yaml   # needs the services of the main README
 ```
 
 Regenerate the screenshots with `pnpm capture` inside `examples/demo-shop`.

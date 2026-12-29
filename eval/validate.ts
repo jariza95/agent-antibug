@@ -5,7 +5,7 @@
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { validateDataset, type DatasetRow } from "./dataset";
+import { validateDataset, type DatasetRow } from "../packages/eval/src/dataset";
 
 const file = pathToFileURL(resolve(process.argv[2] ?? "eval/dataset.jsonl"));
 const { rows, errors } = validateDataset(file);

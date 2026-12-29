@@ -7,7 +7,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { parseProfile } from "../packages/core/src/index";
 import { createDecisionEngine, triageQuestions, type Question } from "../packages/decider/src/index";
-import type { DatasetRow } from "./dataset";
+import type { DatasetRow } from "../packages/eval/src/dataset";
 
 /** Descriptions are about layers in general, never about demo-shop or the dataset's cases. */
 const DETAILED: Record<string, string> = {

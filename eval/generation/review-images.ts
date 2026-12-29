@@ -5,7 +5,7 @@
  *   pnpm tsx eval/generation/review-images.ts
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import type { DatasetRow } from "../dataset";
+import type { DatasetRow } from "../../packages/eval/src/dataset";
 
 const rows = readFileSync(new URL("../dataset.jsonl", import.meta.url), "utf8")
   .split("\n")
