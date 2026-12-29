@@ -147,7 +147,7 @@ The second is used. It does not find a name written in lowercase ("soy juan pere
 
 ## 7. First accuracy measurement (2026-12-26)
 
-[`eval/sample-accuracy.ts`](../eval/sample-accuracy.ts) on 100 text-only reports of the evaluation split. The reports are synthetic and their labels have not been reviewed by a person, so read these as a rough first figure (about ±10 points).
+`eval/sample-accuracy.ts` (since replaced by `agent-antibug eval`) on 100 text-only reports of the evaluation split. The reports are synthetic and their labels have not been reviewed by a person, so read these as a rough first figure (about ±10 points).
 
 | Question | Extracted fields only | Original text only | Extracted fields and full English text | Always the most common answer |
 |---|---|---|---|---|
@@ -198,3 +198,21 @@ The same run applied to the labels of the whole dataset shows two effects of the
 
 - **Structure outweighs severity on central services.** Every cosmetic report is P2: a storefront problem gets 39 points from criticality and propagation alone.
 - **A total outage is only P2.** `server_outage` reports name no service, so they get the assumed criticality (3) and no propagation: score 46.9.
+
+## 10. Partial evaluation with `agent-antibug eval` (Task 8, 2026-12-28)
+
+The formula of section 9 was adjusted after that measurement (cosmetic problems and server outages).
+
+This run stopped at the daily quota of the free Gemini tier (500 requests per model), so it is partial: 33 reports with a screenshot, and 153 reports for the translated against original comparison, of which 88 are from the evaluation block. Read the figures as ±10 points; the labels have not all been reviewed by a person. Full tables are in [`eval/results`](../eval/results).
+
+| Question (88 evaluation reports) | Translated | Original language |
+|---|---|---|
+| Layer | 63 % | 65 % |
+| Service | 69 % | 66 % |
+| Severity, exact level | 64 % | 65 % |
+| Complete, yes at 0.5 | 76 % | 85 % |
+| Blocked, yes at 0.5 | 82 % | 82 % |
+
+- **Screenshots (33 reports).** Sending the image to the Decider changed accuracy little (service 73 % against 70 %, complete 91 % against 82 %) and made calibration worse for layer, complete and blocked. Too few reports to decide.
+- **Server outages.** Of 9 real outages, one was answered `server_outage` with a confidence of 0.5 or more and none with 0.6 or more, so `urgency.serverOutageConfidence: 0.7` practically never applies.
+- **Thresholds were not written.** Those fitted on the calibration block did not hold on the evaluation block (layer: 92 % precision fitted, 72 % measured).
