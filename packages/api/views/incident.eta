@@ -4,7 +4,7 @@
 <p><%= i.serviceId %> · <%= i.layer %> · <%= i.status %> · <%= i.reportCount %> report(s)<% if (i.needsReview) { %> · <span class="tag">review</span><% } %>
 <% if (i.github) { %> · <a href="https://github.com/<%= i.github.repo %>/issues/<%= i.github.issue %>" rel="noreferrer"><%= i.github.repo %>#<%= i.github.issue %></a><% } %></p>
 
-<% if (it.atLeast(it.session.role, "triager") && i.status !== "merged") { %>
+<% if (it.atLeast(it.session.role, "triager") && i.status !== "merged" && i.status !== "resolved") { %>
 <details class="correct">
   <summary>Correct this incident</summary>
   <form method="post" action="/incidents/<%= i.id %>/correct" class="filters">

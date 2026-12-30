@@ -116,6 +116,7 @@ beforeAll(async () => {
             return { repo: issue.repo, number: issues.length, url: "u" };
           },
           updateIssue: async (issue, comment) => void comments.push([issue.number, comment]),
+          readResolution: async () => ({ pullRequests: [], comments: [] }),
         },
         log,
       },

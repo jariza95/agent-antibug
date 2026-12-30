@@ -4,7 +4,7 @@
  */
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/core";
-import type { CommentContent, IssueContent } from "@antibug/core";
+import type { CommentContent, IssueContent, PullRequestRef } from "@antibug/core";
 
 export interface IssueRef {
   repo: string;
@@ -17,6 +17,13 @@ export interface IssueTracker {
   upsertIssue(issue: IssueContent): Promise<IssueRef>;
   /** Comments once per marker and replaces the labels of the same prefix, keeping the others. */
   updateIssue(issue: { repo: string; number: number }, comment: CommentContent): Promise<void>;
+  /** What people wrote about the fix: its Pull Requests and the comments of the issue. */
+  readResolution(issue: { repo: string; number: number }, pullRequests: readonly PullRequestRef[]): Promise<ResolutionNotes>;
+}
+
+export interface ResolutionNotes {
+  pullRequests: { title: string; body: string }[];
+  comments: string[];
 }
 
 /** GitHub asks to wait; this is not a failed attempt. */
@@ -41,6 +48,9 @@ const DEFAULT_WAIT_MS = 60_000;
 const LABEL_COLOR = "d93f0b";
 const PAGE = 100;
 const MAX_PAGES = 20;
+/** The last ones usually explain the fix. */
+const MAX_NOTES = 20;
+const MAX_PULL_REQUESTS = 5;
 
 interface Issue {
   number: number;
@@ -112,6 +122,8 @@ export class GitHubIssueTracker implements IssueTracker {
       }
       if (!commented) await github.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at, body: comment.body });
 
+      if (comment.reopen) await github.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", { ...at, state: "open" });
+
       const { data: current } = await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", at);
       const names = current.map((label) => label.name);
       if (comment.labels.every((label) => names.includes(label))) return;
@@ -121,6 +133,42 @@ export class GitHubIssueTracker implements IssueTracker {
         ...at,
         labels: [...names.filter((name) => !prefixes.some((prefix) => name.startsWith(prefix))), ...comment.labels],
       });
+    } catch (error) {
+      throw rateLimit(error) ?? error;
+    }
+  }
+
+  async readResolution(issue: { repo: string; number: number }, pullRequests: readonly PullRequestRef[]): Promise<ResolutionNotes> {
+    const [owner, repo] = issue.repo.split("/") as [string, string];
+    const at = { owner, repo, issue_number: issue.number };
+    try {
+      const github = await this.clientFor(owner, repo);
+      let comments: string[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const { data } = await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at, per_page: PAGE, page });
+        // Not those of bots, Antibug's own among them.
+        const written = data.flatMap((c) => (c.body && c.user?.type !== "Bot" ? [c.body] : []));
+        comments = [...comments, ...written].slice(-MAX_NOTES);
+        if (data.length < PAGE) break;
+      }
+      const pulls: ResolutionNotes["pullRequests"] = [];
+      for (const pr of pullRequests.slice(-MAX_PULL_REQUESTS)) {
+        const [prOwner, prRepo] = pr.repo.split("/") as [string, string];
+        try {
+          const client = await this.clientFor(prOwner, prRepo);
+          const { data } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+            owner: prOwner,
+            repo: prRepo,
+            pull_number: pr.number,
+          });
+          pulls.push({ title: data.title, body: data.body ?? "" });
+        } catch (error) {
+          // Without permission to read Pull Requests, what the issue says is enough.
+          const { status } = error as RequestFailure;
+          if (rateLimit(error) || (status !== 403 && status !== 404)) throw error;
+        }
+      }
+      return { pullRequests: pulls, comments };
     } catch (error) {
       throw rateLimit(error) ?? error;
     }

@@ -131,6 +131,39 @@ describe("GitHubIssueTracker", () => {
     expect(calls.filter((c) => (c.method === "POST" && c.path.startsWith("/repos/")) || c.method === "PUT")).toEqual([]);
   });
 
+  it("opens the issue again when the problem came back", async () => {
+    const { tracker, calls } = github({ ...updateRoutes, "PATCH /repos/demo/shop/issues/42": [200, {}] });
+    await tracker.updateIssue({ repo: "demo/shop", number: 42 }, { ...comment, reopen: true });
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ state: "open" });
+  });
+
+  const fix = { repo: "demo/shop", number: 8, url: "https://github.com/demo/shop/pull/8" };
+
+  it("reads what people wrote about the fix, leaving bots out", async () => {
+    const { tracker } = github({
+      "GET /repos/demo/shop/issues/42/comments": [
+        200,
+        [
+          { body: "Antibug says", user: { type: "Bot" } },
+          { body: "Reload the page meanwhile", user: { type: "User" } },
+        ],
+      ],
+      "GET /repos/demo/shop/pulls/8": [200, { title: "Round once", body: null }],
+    });
+    expect(await tracker.readResolution({ repo: "demo/shop", number: 42 }, [fix])).toEqual({
+      pullRequests: [{ title: "Round once", body: "" }],
+      comments: ["Reload the page meanwhile"],
+    });
+  });
+
+  it("does without the Pull Request if it may not read it", async () => {
+    const { tracker } = github({
+      "GET /repos/demo/shop/issues/42/comments": [200, []],
+      "GET /repos/demo/shop/pulls/8": [403, { message: "Resource not accessible by integration" }],
+    });
+    expect(await tracker.readResolution({ repo: "demo/shop", number: 42 }, [fix])).toEqual({ pullRequests: [], comments: [] });
+  });
+
   it("is optional, but needs both settings", () => {
     expect(createIssueTracker({})).toBeNull();
     expect(() => createIssueTracker({ GITHUB_APP_ID: "1" })).toThrow(/both/);

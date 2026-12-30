@@ -63,6 +63,8 @@ services:
       # With a signing secret, Slack events are received at /webhooks/slack.
       SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
       SLACK_CHANNELS: ${SLACK_CHANNELS:-}
+      # With the webhook secret of the GitHub App, merged fixes resolve their incidents.
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       # With Mailgun's signing key, email is also received at /webhooks/email/mime.
       EMAIL_ADDRESS: ${EMAIL_ADDRESS:-}
       MAILGUN_SIGNING_KEY: ${MAILGUN_SIGNING_KEY:-}

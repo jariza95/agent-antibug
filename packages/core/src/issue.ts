@@ -127,6 +127,8 @@ export interface CommentInput {
   symptom: string | null;
   errorMessages: string[];
   urgency: UrgencyResult;
+  /** The incident had been resolved. */
+  regression?: boolean;
 }
 
 export interface CommentContent {
@@ -135,6 +137,8 @@ export interface CommentContent {
   marker: string;
   /** Each replaces the label of the issue with the same prefix, such as `priority:`. */
   labels: string[];
+  /** Opens the issue again if it is closed. */
+  reopen?: boolean;
 }
 
 /** Added to the issue when another report joins the incident (R11.5). */
@@ -143,11 +147,14 @@ export function buildComment(input: CommentInput): CommentContent {
   const facts = [input.symptom && `Symptom: ${input.symptom}`, ...input.errorMessages].filter(Boolean).join("\n");
   const body = [
     marker,
-    `Another report of this incident (${input.reportCount} in total).`,
+    input.regression
+      ? `This problem was resolved and has been reported again (${input.reportCount} reports in total).`
+      : `Another report of this incident (${input.reportCount} in total).`,
     ...(facts ? [codeBlock(facts)] : []),
     input.urgency.explanation,
   ].join("\n\n");
-  return { marker, body: scrubSecrets(body), labels: [`priority:${input.urgency.priority}`] };
+  const labels = [`priority:${input.urgency.priority}`];
+  return { marker, body: scrubSecrets(body), labels, ...(input.regression ? { reopen: true } : {}) };
 }
 
 /** Added to the issue when a person corrects the incident (R15.5). */

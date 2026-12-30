@@ -57,6 +57,23 @@ export interface UrgencyResult {
   explanation: string;
   /** The priority a person chose; it stays when urgency is computed again. */
   setByPerson?: Priority;
+  /** Set when a resolved problem comes back: the priority never goes below it (R14.5). */
+  regressionFloor?: Priority;
+}
+
+/** One level more urgent; P0 stays P0 (design.md §7). */
+export const raisePriority = (priority: Priority): Priority => PRIORITIES[Math.max(0, PRIORITIES.indexOf(priority) - 1)]!;
+
+export const moreUrgent = (a: Priority, b: Priority): Priority => (PRIORITIES.indexOf(a) <= PRIORITIES.indexOf(b) ? a : b);
+
+/** A problem that came back is one level above what it was, or what it would be now (R14.5). */
+export const regressionFloor = (previous: Priority, computed: Priority): Priority => raisePriority(moreUrgent(previous, computed));
+
+export function withRegression(urgency: UrgencyResult, floor: Priority | undefined): UrgencyResult {
+  if (!floor || urgency.regressionFloor === floor) return urgency;
+  const priority = moreUrgent(floor, urgency.priority);
+  const explanation = `A resolved problem came back: at least ${floor}. ${urgency.explanation}`;
+  return { ...urgency, priority, regressionFloor: floor, explanation };
 }
 
 export function withManualPriority(urgency: UrgencyResult, priority: Priority | undefined): UrgencyResult {

@@ -252,6 +252,9 @@ importers:
       '@octokit/core':
         specifier: 7.0.8
         version: 7.0.8
+      '@octokit/webhooks-methods':
+        specifier: 6.0.0
+        version: 6.0.0
       '@tesseract.js-data/eng':
         specifier: 1.0.0
         version: 1.0.0

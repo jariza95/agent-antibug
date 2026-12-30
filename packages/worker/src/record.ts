@@ -21,7 +21,7 @@ export class RecordingEngine implements DecisionEngine {
     const stateHash = createHash("sha256").update(JSON.stringify(request.state)).digest("hex");
     for (const [questionKey, question] of Object.entries(request.questions)) {
       this.decisions.push({
-        purpose: questionKey === "same_bug" ? "dedup" : "triage",
+        purpose: questionKey === "same_bug" ? "dedup" : questionKey === "known_bug" ? "known_issue" : "triage",
         questionKey,
         question,
         stateHash,

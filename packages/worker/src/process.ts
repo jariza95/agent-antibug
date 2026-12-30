@@ -1,5 +1,5 @@
 /** Triage of one queued report: files, graph, saving and the message to the reporter. */
-import { followUpMessage, summaryMessage, type ChannelRegistry } from "@antibug/channels";
+import { followUpMessage, regressionMessage, summaryMessage, type ChannelRegistry } from "@antibug/channels";
 import { missingFields, needsReview, VERSION, type SystemProfile } from "@antibug/core";
 import type { Store } from "@antibug/db";
 import { MAX_ATTEMPTS, type AttachmentStore, type TriageJob, type TriageQueue } from "@antibug/integrations";
@@ -109,6 +109,7 @@ export async function processReport(
     evidence: outcome.evidence,
     embedding: outcome.embedding,
     duplicateOf: outcome.duplicate?.candidate.incidentId ?? null,
+    ...(outcome.duplicate?.candidate.resolved ? { reopens: true } : {}),
     needsReview: needsReview(outcome.classification, outcome.report.flags, profile),
     status: unavailable ? "failed" : ask ? "awaiting_info" : "triaged",
     followUpRounds: round,
@@ -131,7 +132,10 @@ export async function processReport(
   if (adapter) {
     // With Presidio unavailable nothing may go to the language model: the message stays in English.
     const known = incidentId !== null && incidentId === outcome.duplicate?.candidate.incidentId;
-    const english = summaryMessage(outcome.classification, outcome.urgency, profile, known);
+    const resolved = known ? outcome.duplicate?.candidate.resolved : undefined;
+    const english = resolved
+      ? regressionMessage(resolved.workaround)
+      : summaryMessage(outcome.classification, outcome.urgency, profile, known);
     const text = unavailable ? english : await translated(deps, english, outcome.report.language);
     await deps.queue.notify({ reportId, kind: "triage_summary", text }, "summary");
   }

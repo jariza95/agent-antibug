@@ -34,6 +34,16 @@ const LAYERS: Record<Layer, string> = {
   unknown: "not clear yet",
 };
 
+export const resolvedMessage = (): string =>
+  "The problem you reported has been fixed. Thank you for telling us.\nIf it happens again, send us a new report.";
+
+/** For a report of a problem that had been resolved. The workaround is written by the system, in English. */
+export const regressionMessage = (workaround: string | null): string =>
+  [
+    "Thanks. This problem was reported before and marked as fixed. We have opened it again and raised its priority.",
+    ...(workaround ? [`In the meantime: ${workaround}`] : []),
+  ].join("\n");
+
 export function summaryMessage(
   classification: Classification | null,
   urgency: UrgencyResult | null,

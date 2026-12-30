@@ -16,6 +16,7 @@
         "@aws-sdk/s3-request-presigner": "3.1197.0",
         "@octokit/app": "16.1.5",
         "@octokit/core": "7.0.8",
+        "@octokit/webhooks-methods": "6.0.0",
         "@tesseract.js-data/eng": "1.0.0",
         "@tesseract.js-data/fra": "1.0.0",
         "@tesseract.js-data/por": "1.0.0",

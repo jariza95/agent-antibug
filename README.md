@@ -50,7 +50,8 @@ flowchart LR
 | Discord | Pending |
 | Deduplication of reports into incidents | Done |
 | Production errors from Sentry | Done; not yet tried against real Sentry |
-| Fix agent and knowledge base | Pending |
+| Resolved incidents: notices to reporters, knowledge base and regressions | Done; not yet tried against real GitHub |
+| Fix agent | Pending |
 | Dashboard: incidents, review queue and failed reports | Done |
 | Corrections, metrics and evaluation from feedback | Done |
 | First published release | Pending |
@@ -247,7 +248,7 @@ Code decides who handles each incident; the first rule that matches wins, and th
 
 Every incident becomes an issue in the repository of its service, labeled `antibug`, `layer:…`, `service:…` and `priority:…`. It has the summary, steps, environment, what the screenshots show, and why it got its priority and route. Images and the original text are never sent, and everything taken from a report goes in code blocks, so it cannot mention people or embed links.
 
-1. [Create a GitHub App](https://github.com/settings/apps/new) with the repository permissions **Issues: read and write** and **Metadata: read-only**, without a webhook, and install it in your repositories.
+1. [Create a GitHub App](https://github.com/settings/apps/new) with the repository permissions **Issues: read and write** and **Metadata: read-only**, and install it in your repositories. To also [close the loop](#closing-the-loop), add **Pull requests: read-only** and the webhook described there; otherwise leave the webhook off.
 2. Generate a private key and set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` in `deploy/.env`, with the key in one line and `\n` for each line break.
 3. Set `repo.fullName` of each service in the profile, and approve it again.
 
@@ -283,6 +284,21 @@ When a report joins:
 - A Slack reporter is told that the problem was already reported, and is not asked questions about it.
 
 If the embedding or the Decider fails, the report opens its own incident. A person can [split or merge incidents](#corrections) in the dashboard.
+
+## Closing the loop
+
+When the fix is released, Antibug tells everyone who reported the bug and remembers it.
+
+1. In the GitHub App, set the webhook URL to `https://<your-address>/webhooks/github` with a secret of 24 characters or more, and subscribe to the **Issues** and **Pull request** events. Only that path has to be reachable from the internet.
+2. Set the same secret as `GITHUB_WEBHOOK_SECRET` in `deploy/.env`, and restart the `api`.
+
+An incident is resolved when its issue is closed as completed, or when a Pull Request that says it closes the issue (`Fixes #12`) is merged into the default branch. Only signed requests are accepted.
+
+- Each reporter by Slack or email is told in their language, where they wrote. Reports sent through the API have nobody to tell.
+- The language model writes an entry for the knowledge base, in English: symptom, cause, fix and workaround. It reads the Pull Request and the comments of the issue after personal data is removed.
+- A new report that looks like a resolved incident (`kb.minSimilarity`, 0.82) and that the Decider confirms (`thresholds.knownIssue`, 0.5) opens it again as a regression: the priority goes up at least one level, the issue is reopened, and the reporter gets the workaround if there is one.
+
+A report sent after the merge but before your deployment also counts as a regression: Antibug does not know when you deploy.
 
 ## Production errors
 

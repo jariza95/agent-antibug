@@ -3,6 +3,7 @@ import { APP_NAME, loggerOptions, VERSION, type ApprovalCheck } from "@antibug/c
 import { DEFAULT_HEALTH_TIMEOUT_MS, runHealthChecks, type HealthChecker } from "./health";
 import { dashboardRoutes, type DashboardDeps } from "./dashboard/routes";
 import { emailRoutes, type EmailWebhookDeps } from "./email";
+import { githubRoutes, type GitHubWebhookDeps } from "./github";
 import { ingestRoutes, type IngestDeps } from "./ingest";
 import { webhookRoutes, type WebhookDeps } from "./webhooks";
 
@@ -22,6 +23,8 @@ export interface BuildServerOptions {
   webhooks?: readonly WebhookDeps[];
   /** `/webhooks/email/mime`, for an inbound email provider. */
   emailWebhook?: EmailWebhookDeps;
+  /** `/webhooks/github`, to resolve incidents. */
+  githubWebhook?: GitHubWebhookDeps;
   /** The web pages, at the root. */
   dashboard?: DashboardDeps;
 }
@@ -57,6 +60,8 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   if (dashboard) void app.register((scope) => dashboardRoutes(scope, dashboard));
   const { emailWebhook } = options;
   if (emailWebhook) void app.register((scope) => emailRoutes(scope, emailWebhook), { prefix: "/webhooks" });
+  const { githubWebhook } = options;
+  if (githubWebhook) void app.register((scope) => githubRoutes(scope, githubWebhook), { prefix: "/webhooks" });
   for (const webhook of options.webhooks ?? []) {
     void app.register((scope) => webhookRoutes(scope, webhook), { prefix: "/webhooks" });
   }

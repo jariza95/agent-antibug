@@ -113,7 +113,7 @@ thresholds:
   complete: 0.2
   aiFixConfidence: 0.85
   dedup: 0.5
-  knownIssue: 0.85
+  knownIssue: 0.5
   reviewQueue: 0.7
 
 urgency:

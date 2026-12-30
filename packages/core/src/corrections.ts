@@ -2,7 +2,7 @@
 import type { Classification } from "./models/triage";
 import type { Layer, Priority, SystemProfile } from "./profile/schema";
 import { decideRoute, stricterRoute, type RoutingDecision } from "./routing";
-import { computeUrgency, withManualPriority, type UrgencyResult } from "./urgency";
+import { computeUrgency, withManualPriority, withRegression, type UrgencyResult } from "./urgency";
 
 export interface IncidentFacts {
   serviceId: string;
@@ -13,6 +13,8 @@ export interface IncidentFacts {
   hasWorkaround: boolean;
   /** Set by an earlier correction. */
   manualPriority?: Priority;
+  /** Set when the incident came back after being resolved. */
+  regressionFloor?: Priority;
   /** The route it has now. */
   route: RoutingDecision | null;
 }
@@ -42,7 +44,7 @@ export function reassess(facts: IncidentFacts, profile: SystemProfile, forced?: 
     },
     profile,
   );
-  const urgency = withManualPriority(computedUrgency, forced ?? facts.manualPriority);
+  const urgency = withManualPriority(withRegression(computedUrgency, facts.regressionFloor), forced ?? facts.manualPriority);
 
   const certain = { confidence: 1, probabilities: {} };
   const first = classifications[0];

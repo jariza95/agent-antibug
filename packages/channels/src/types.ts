@@ -30,7 +30,7 @@ export type ParsedInbound =
     };
 
 export interface OutboundMessage {
-  kind: "ack" | "follow_up" | "triage_summary" | "page";
+  kind: "ack" | "follow_up" | "triage_summary" | "resolved" | "page";
   /** Already in the language of who reads it. */
   text: string;
   /** For channels that are answered to a person, not to a thread, such as email. */

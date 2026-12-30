@@ -256,7 +256,7 @@
           "maximum": 1
         },
         "knownIssue": {
-          "default": 0.85,
+          "default": 0.5,
           "type": "number",
           "minimum": 0,
           "maximum": 1

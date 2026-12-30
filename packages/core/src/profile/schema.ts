@@ -70,7 +70,8 @@ const ThresholdsSchema = z.strictObject({
   aiFixConfidence: ratio.default(0.85),
   /** Probability of "same bug" needed to join an incident. Measured in docs/spike-results.md. */
   dedup: ratio.default(0.5),
-  knownIssue: ratio.default(0.85),
+  /** The same question, asked about a resolved incident. */
+  knownIssue: ratio.default(0.5),
   /** Below this confidence the incident goes to the review queue. */
   reviewQueue: ratio.default(0.7),
 });

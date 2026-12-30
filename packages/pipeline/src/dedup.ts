@@ -12,6 +12,8 @@ export interface DedupDeps {
   embed: (text: string) => Promise<number[]>;
   /** Open incidents similar enough, the most similar first. */
   candidates: (embedding: number[], options: CandidateOptions) => Promise<IncidentCandidate[]>;
+  /** Resolved incidents in the knowledge base. Without it, none is found. */
+  known?: (embedding: number[], options: { minSimilarity: number; maxCandidates: number }) => Promise<IncidentCandidate[]>;
 }
 
 export interface Duplicate {
@@ -29,6 +31,8 @@ export async function confirmDuplicate(
   profile: SystemProfile,
   report: Pick<Extraction, "symptom" | "errorMessages">,
   candidates: readonly IncidentCandidate[],
+  /** Open incidents by default; resolved ones have their own threshold and key in `decisions_log`. */
+  { threshold, key } = { threshold: profile.thresholds.dedup, key: "same_bug" },
 ): Promise<Duplicate | null> {
   let best: Duplicate | null = null;
   for (const candidate of candidates) {
@@ -43,11 +47,11 @@ export async function confirmDuplicate(
           service: candidate.serviceId,
         },
       },
-      questions: { same_bug: dedupQuestion() },
+      questions: { [key]: dedupQuestion() },
     });
-    const answer = answers["same_bug"];
+    const answer = answers[key];
     if (answer?.type !== "noul") throw new Error("expected a yes/no answer");
-    if (answer.noul > profile.thresholds.dedup && answer.noul > (best?.probability ?? 0)) {
+    if (answer.noul > threshold && answer.noul > (best?.probability ?? 0)) {
       best = { candidate, probability: answer.noul };
     }
   }

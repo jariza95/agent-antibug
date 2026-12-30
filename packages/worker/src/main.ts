@@ -28,7 +28,7 @@ import {
   TriageQueue,
   withSecretFiles,
 } from "@antibug/integrations";
-import { createChatModel, createEmbedder, createLlm } from "@antibug/pipeline";
+import { createChatModel, createEmbedder, createLlm, fromEnglish, writeKnowledge } from "@antibug/pipeline";
 import { createIncidentWorkers } from "./incidents";
 import { createOutboxWorker } from "./outbox";
 import { requireApprovedProfile } from "./profile";
@@ -87,6 +87,7 @@ const worker = createTriageWorker({
       dedup: {
         embed: createEmbedder(env),
         candidates: (embedding, options) => store.findSimilarIncidents(embedding, options),
+        known: (embedding, options) => store.findKnownIssues(embedding, options),
       },
       log: (node, message) => logger.warn({ node }, message),
     },
@@ -100,7 +101,15 @@ const incidentWorkers = await createIncidentWorkers({
   connection: redis,
   queue,
   profile: () => requireApprovedProfile(profilePath),
-  deps: { store, queue, channels, tracker, log: (level, message, fields = {}) => logger[level](fields, message) },
+  deps: {
+    store,
+    queue,
+    channels,
+    tracker,
+    translate: (english, language) => fromEnglish(createChatModel(env), english, language),
+    learn: (bug) => writeKnowledge(createChatModel(env), createPiiScrubber(env), bug),
+    log: (level, message, fields = {}) => logger[level](fields, message),
+  },
 });
 let mailbox: ImapEmailSource | undefined;
 if (imapUrl && emailAddress) {

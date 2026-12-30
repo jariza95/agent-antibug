@@ -3,12 +3,15 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { v7 as uuid } from "uuid";
 import {
+  regressionFloor,
   stricterRoute,
   type Attachment,
   type BugReport,
   type Classification,
   type Extraction,
   type IncidentCandidate,
+  type IssueResolved,
+  type PullRequestRef,
   type IssueInput,
   type ObservabilityEvidence,
   type Priority,
@@ -17,6 +20,7 @@ import {
   type UrgencyResult,
   type VisionAnalysis,
   withManualPriority,
+  withRegression,
 } from "@antibug/core";
 import type { FieldCipher } from "./crypto";
 import {
@@ -26,6 +30,7 @@ import {
   followUps,
   incidentEvents,
   incidents,
+  knowledgeEntries,
   notifications,
   reports,
   triageResults,
@@ -70,6 +75,8 @@ export interface TriageRecord {
   embedding: number[] | null;
   /** The open incident the report joins instead of opening one. */
   duplicateOf: string | null;
+  /** The incident to join had been resolved: joining it opens it again (R14.5). */
+  reopens?: boolean;
   versions: Versions;
   decisions: Decision[];
   durationMs: number;
@@ -122,6 +129,32 @@ export interface PendingReport {
   reportId: string;
   symptom: string | null;
   errorMessages: string[];
+  /** This report brought back a resolved incident. */
+  regression?: boolean;
+}
+
+/** What is left to do for a resolved incident. */
+export interface Resolution {
+  incidentId: string;
+  title: string;
+  symptom: string | null;
+  errorMessages: string[];
+  resolvedAt: string;
+  issue: { repo: string; number: number } | null;
+  pullRequests: PullRequestRef[];
+  /** Reporters not yet told. */
+  notifications: { id: string; reportId: string; language: string; channelKind: string }[];
+  /** The knowledge base has nothing about this resolution yet. */
+  needsKnowledge: boolean;
+}
+
+/** In English and without personal data (R14.3). */
+export interface Knowledge {
+  symptom: string;
+  rootCause: string | null;
+  fixSummary: string | null;
+  workaround: string | null;
+  prUrl: string | null;
 }
 
 /** A correction by a person that is not yet on the issue. */
@@ -135,6 +168,7 @@ export interface IncidentActions extends IssueInput {
   /** The first report, whose channel receives nothing from this. */
   reportId: string;
   paged: boolean;
+  status: string;
   issue: { repo: string; number: number } | null;
   pending: PendingReport[];
   corrections: PendingCorrection[];
@@ -164,6 +198,9 @@ const idempotencyKey = (report: BugReport) =>
 
 const MAX_TITLE = 200;
 
+/** An incident somebody still has to deal with. */
+const OPEN = ["open", "sync_pending", "regressed"];
+
 const errorRateOf = (evidence: unknown): number => (evidence as ObservabilityEvidence | null)?.errorRate ?? 0;
 
 /** An event may name a report of another client. */
@@ -179,6 +216,29 @@ function attachmentRow(reportId: string, a: Attachment, position: number, source
     ? { ...common, mime: a.mime, sha256: a.sha256, width: a.width, height: a.height, storageKey: a.storageKey }
     : { ...common, rejectionReason: a.rejectionReason };
 }
+
+/** The Pull Requests of the current resolution: those after the last time it came back. */
+function pullRequestsOf(events: { type: string; after: unknown; createdAt: Date }[]): PullRequestRef[] {
+  const since = Math.max(0, ...events.filter((e) => e.type === "regressed").map((e) => e.createdAt.getTime()));
+  return events.flatMap((e) => {
+    const pr = (e.after as { pullRequest?: PullRequestRef } | null)?.pullRequest;
+    return e.type === "resolved" && e.createdAt.getTime() >= since && pr ? [pr] : [];
+  });
+}
+
+const candidateColumns = {
+  id: incidents.id,
+  title: incidents.title,
+  serviceId: incidents.serviceId,
+  priority: incidents.priority,
+  urgency: incidents.urgency,
+  route: incidents.route,
+  reportCount: incidents.reportCount,
+  hasWorkaround: incidents.hasWorkaround,
+  evidence: incidents.evidence,
+};
+
+type CandidateRow = Pick<typeof incidents.$inferSelect, keyof typeof candidateColumns> & { similarity: number };
 
 export class Store {
   constructor(
@@ -393,17 +453,22 @@ export class Store {
       let incidentId: string | null = null;
       const route = record.route;
       const joins = record.status === "triaged" && record.duplicateOf !== null && classification !== null && urgency !== null;
-      // Closed meanwhile: the report opens a new incident.
+      // Closed or merged meanwhile: the report opens a new incident.
       const [open] = joins
         ? await tx
             .select()
             .from(incidents)
-            .where(and(eq(incidents.id, record.duplicateOf!), inArray(incidents.status, ["open", "sync_pending"])))
+            .where(and(eq(incidents.id, record.duplicateOf!), inArray(incidents.status, record.reopens ? [...OPEN, "resolved"] : OPEN)))
             .for("update")
         : [];
       if (open && urgency && route) {
         incidentId = open.id;
-        const next = withManualPriority(urgency, (open.urgency as UrgencyResult | null)?.setByPerson);
+        const reopening = open.status === "resolved";
+        const previous = open.urgency as UrgencyResult | null;
+        // Coming back is news: a priority set before it does not hold it down (R14.5).
+        const next = reopening
+          ? withRegression(urgency, urgency.regressionFloor ?? regressionFloor(open.priority as Priority, urgency.priority))
+          : withManualPriority(withRegression(urgency, previous?.regressionFloor), previous?.setByPerson);
         await tx
           .update(incidents)
           .set({
@@ -412,6 +477,7 @@ export class Store {
             route: stricterRoute(open.route as RoutingDecision, route),
             needsReview: open.needsReview || record.needsReview,
             reportCount: open.reportCount + 1,
+            ...(reopening ? { status: "regressed", resolvedAt: null } : {}),
             // The evidence with the most errors stays.
             ...(record.evidence && record.evidence.errorRate > errorRateOf(open.evidence) ? { evidence: record.evidence } : {}),
             updatedAt: new Date(),
@@ -425,6 +491,11 @@ export class Store {
           after: { priority: next.priority, reportId: report.id },
           actor: "system",
         });
+        if (reopening) {
+          await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "regressed", after: { reportId: report.id }, actor: "system" });
+          // The fix did not hold: they are told again when it is resolved.
+          await tx.update(notifications).set({ status: "pending", sentAt: null }).where(eq(notifications.incidentId, incidentId));
+        }
       } else if (classification && urgency && record.status === "triaged") {
         incidentId = uuid();
         const title = (record.extraction?.symptom ?? report.textEn ?? "Report without a summary").slice(0, MAX_TITLE);
@@ -563,20 +634,11 @@ export class Store {
   ): Promise<IncidentCandidate[]> {
     const distance = sql`${incidents.embedding} <=> ${JSON.stringify(embedding)}::vector`;
     const rows = await this.db
-      .select({
-        id: incidents.id,
-        title: incidents.title,
-        serviceId: incidents.serviceId,
-        route: incidents.route,
-        reportCount: incidents.reportCount,
-        hasWorkaround: incidents.hasWorkaround,
-        evidence: incidents.evidence,
-        similarity: sql<number>`1 - (${distance})`,
-      })
+      .select({ ...candidateColumns, similarity: sql<number>`1 - (${distance})` })
       .from(incidents)
       .where(
         and(
-          inArray(incidents.status, ["open", "sync_pending"]),
+          inArray(incidents.status, OPEN),
           isNotNull(incidents.route),
           gt(incidents.updatedAt, new Date(Date.now() - options.windowHours * 3_600_000)),
           sql`1 - (${distance}) >= ${options.minSimilarity}`,
@@ -584,39 +646,172 @@ export class Store {
       )
       .orderBy(distance)
       .limit(options.maxCandidates);
+    const candidates: IncidentCandidate[] = [];
+    for (const row of rows) candidates.push(await this.candidate(row));
+    return candidates;
+  }
 
+  /** Resolved incidents whose knowledge entry is similar enough, the most similar first (R14.4). */
+  async findKnownIssues(embedding: number[], options: { minSimilarity: number; maxCandidates: number }): Promise<IncidentCandidate[]> {
+    const distance = sql`${knowledgeEntries.embedding} <=> ${JSON.stringify(embedding)}::vector`;
+    const rows = await this.db
+      .select({
+        ...candidateColumns,
+        similarity: sql<number>`1 - (${distance})`,
+        known: knowledgeEntries.symptom,
+        workaround: knowledgeEntries.workaround,
+      })
+      .from(knowledgeEntries)
+      .innerJoin(incidents, eq(incidents.id, knowledgeEntries.incidentId))
+      .where(and(eq(incidents.status, "resolved"), isNotNull(incidents.route), sql`1 - (${distance}) >= ${options.minSimilarity}`))
+      .orderBy(distance)
+      .limit(options.maxCandidates);
     const candidates: IncidentCandidate[] = [];
     for (const row of rows) {
-      const triages = await this.db
-        .select({ extraction: triageResults.extraction, classification: triageResults.classification })
-        .from(triageResults)
-        .where(eq(triageResults.incidentId, row.id))
-        .orderBy(asc(triageResults.createdAt));
-      const classifications = triages.flatMap((t) => (t.classification ? [t.classification as Classification] : []));
-      const first = triages[0]?.extraction as Extraction | null | undefined;
-      const worst = classifications.reduce(
-        (max, c) => (c.severity.level > max.level ? { level: c.severity.level, label: c.severity.label } : max),
-        { level: 0, label: "cosmetic" },
-      );
-      const outages = classifications.filter((c) => c.layer.value === "server_outage").map((c) => c.layer.confidence);
-      candidates.push({
-        incidentId: row.id,
-        similarity: Number(row.similarity),
-        title: row.title,
-        serviceId: row.serviceId,
-        symptom: first?.symptom ?? row.title,
-        errorMessages: first?.errorMessages ?? [],
-        severity: worst,
-        blocked: classifications.map((c) => c.blocked),
-        frustration: classifications.map((c) => c.frustration.level),
-        reportCount: row.reportCount,
-        hasWorkaround: row.hasWorkaround,
-        errorRate: errorRateOf(row.evidence),
-        ...(outages.length > 0 ? { outageConfidence: Math.max(...outages) } : {}),
-        route: row.route as RoutingDecision,
-      });
+      const candidate = await this.candidate(row);
+      candidates.push({ ...candidate, symptom: row.known, resolved: { priority: row.priority as Priority, workaround: row.workaround } });
     }
     return candidates;
+  }
+
+  private async candidate(row: CandidateRow): Promise<IncidentCandidate> {
+    const triages = await this.db
+      .select({ extraction: triageResults.extraction, classification: triageResults.classification })
+      .from(triageResults)
+      .where(eq(triageResults.incidentId, row.id))
+      .orderBy(asc(triageResults.createdAt));
+    const classifications = triages.flatMap((t) => (t.classification ? [t.classification as Classification] : []));
+    const first = triages[0]?.extraction as Extraction | null | undefined;
+    const worst = classifications.reduce(
+      (max, c) => (c.severity.level > max.level ? { level: c.severity.level, label: c.severity.label } : max),
+      { level: 0, label: "cosmetic" },
+    );
+    const outages = classifications.filter((c) => c.layer.value === "server_outage").map((c) => c.layer.confidence);
+    const floor = (row.urgency as UrgencyResult | null)?.regressionFloor;
+    return {
+      incidentId: row.id,
+      similarity: Number(row.similarity),
+      title: row.title,
+      serviceId: row.serviceId,
+      symptom: first?.symptom ?? row.title,
+      errorMessages: first?.errorMessages ?? [],
+      severity: worst,
+      blocked: classifications.map((c) => c.blocked),
+      frustration: classifications.map((c) => c.frustration.level),
+      reportCount: row.reportCount,
+      hasWorkaround: row.hasWorkaround,
+      errorRate: errorRateOf(row.evidence),
+      ...(outages.length > 0 ? { outageConfidence: Math.max(...outages) } : {}),
+      ...(floor ? { regressionFloor: floor } : {}),
+      route: row.route as RoutingDecision,
+    };
+  }
+
+  /**
+   * Marks the incidents of an issue as resolved. Returns those with something left to do: the ones
+   * resolved now, and those that only now learn which Pull Request fixed them.
+   */
+  async resolveByIssue(event: IssueResolved): Promise<string[]> {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ id: incidents.id, status: incidents.status })
+        .from(incidents)
+        .where(
+          and(
+            sql`lower(${incidents.githubRepo}) = lower(${event.repo})`,
+            eq(incidents.githubIssue, event.issue),
+            inArray(incidents.status, [...OPEN, "resolved"]),
+          ),
+        )
+        .for("update");
+      const changed: string[] = [];
+      for (const row of rows) {
+        const events = await tx
+          .select({ type: incidentEvents.type, after: incidentEvents.after, createdAt: incidentEvents.createdAt })
+          .from(incidentEvents)
+          .where(and(eq(incidentEvents.incidentId, row.id), inArray(incidentEvents.type, ["resolved", "regressed"])));
+        const regressed = Math.max(0, ...events.filter((e) => e.type === "regressed").map((e) => e.createdAt.getTime()));
+        // An old event, sent again after the problem came back.
+        if (new Date(event.closedAt).getTime() < regressed) continue;
+        const pr = event.pullRequest;
+        if (row.status === "resolved") {
+          if (!pr || pullRequestsOf(events).some((known) => known.url === pr.url)) continue;
+        } else {
+          await tx
+            .update(incidents)
+            .set({ status: "resolved", resolvedAt: sql`now()`, needsReview: false, updatedAt: new Date() })
+            .where(eq(incidents.id, row.id));
+          await tx.insert(auditLog).values({ id: uuid(), actor: "github", action: "incident.resolved", target: row.id });
+        }
+        await tx.insert(incidentEvents).values({ id: uuid(), incidentId: row.id, type: "resolved", after: pr ? { pullRequest: pr } : {}, actor: "github" });
+        changed.push(row.id);
+      }
+      return changed;
+    });
+  }
+
+  /** `null` unless the incident is resolved. */
+  async getResolution(id: string): Promise<Resolution | null> {
+    const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id));
+    if (!row || row.status !== "resolved" || !row.resolvedAt) return null;
+    const events = await this.db
+      .select({ type: incidentEvents.type, after: incidentEvents.after, createdAt: incidentEvents.createdAt })
+      .from(incidentEvents)
+      .where(and(eq(incidentEvents.incidentId, id), inArray(incidentEvents.type, ["resolved", "regressed"])));
+    const pullRequests = pullRequestsOf(events);
+    const [triage] = await this.db
+      .select({ extraction: triageResults.extraction })
+      .from(triageResults)
+      .where(eq(triageResults.incidentId, id))
+      .orderBy(asc(triageResults.createdAt))
+      .limit(1);
+    const extraction = triage?.extraction as Extraction | null | undefined;
+    const pending = await this.db
+      .select({
+        id: notifications.id,
+        reportId: notifications.reportId,
+        language: notifications.language,
+        channelKind: reports.channelKind,
+      })
+      .from(notifications)
+      .innerJoin(reports, eq(reports.id, notifications.reportId))
+      .where(and(eq(notifications.incidentId, id), eq(notifications.status, "pending")));
+    const [entry] = await this.db.select().from(knowledgeEntries).where(eq(knowledgeEntries.incidentId, id));
+    return {
+      incidentId: id,
+      title: row.title,
+      symptom: extraction?.symptom ?? null,
+      errorMessages: extraction?.errorMessages ?? [],
+      resolvedAt: row.resolvedAt.toISOString(),
+      issue: row.githubRepo && row.githubIssue !== null ? { repo: row.githubRepo, number: row.githubIssue } : null,
+      pullRequests,
+      notifications: pending,
+      needsKnowledge: !entry || entry.createdAt < row.resolvedAt || (pullRequests.length > 0 && !entry.prUrl),
+    };
+  }
+
+  /** One entry per incident: a later resolution replaces it. It is found by the incident's symptom. */
+  async saveKnowledge(incidentId: string, knowledge: Knowledge): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [incident] = await tx.select({ embedding: incidents.embedding }).from(incidents).where(eq(incidents.id, incidentId)).for("update");
+      if (!incident) return;
+      await tx.delete(knowledgeEntries).where(eq(knowledgeEntries.incidentId, incidentId));
+      await tx.insert(knowledgeEntries).values({ id: uuid(), incidentId, ...knowledge, embedding: incident.embedding });
+      await tx.update(incidents).set({ hasWorkaround: knowledge.workaround !== null }).where(eq(incidents.id, incidentId));
+    });
+  }
+
+  async markNotificationQueued(id: string): Promise<void> {
+    await this.db.update(notifications).set({ status: "queued" }).where(and(eq(notifications.id, id), eq(notifications.status, "pending")));
+  }
+
+  /** The message reached the channel. */
+  async markNotified(reportId: string): Promise<void> {
+    await this.db
+      .update(notifications)
+      .set({ status: "sent", sentAt: new Date() })
+      // It may be sent before it is marked as queued.
+      .where(and(eq(notifications.reportId, reportId), inArray(notifications.status, ["pending", "queued"])));
   }
 
   async getIncidentActions(id: string): Promise<IncidentActions | null> {
@@ -636,6 +831,7 @@ export class Store {
     const joined = reportsIn("report_joined");
     const corrections = events.filter((e) => e.type === "corrected").map((e) => e.after as PendingCorrection);
     const commented = reportsIn("issue_commented");
+    const regressions = reportsIn("regressed");
     // The first report of the incident is the one that did not join it.
     const triage = triages.find((t) => !joined.has(t.reportId)) ?? triages[0];
     if (!triage) return null;
@@ -656,13 +852,19 @@ export class Store {
       reportCount: row.reportCount,
       needsReview: row.needsReview,
       paged: events.some((e) => e.type === "paged"),
+      status: row.status,
       issue: row.githubRepo && row.githubIssue !== null ? { repo: row.githubRepo, number: row.githubIssue } : null,
       corrections: corrections.filter((c) => !commented.has(c.correctionId)),
       pending: triages
         .filter((t) => joined.has(t.reportId) && !commented.has(t.reportId))
         .map((t) => {
           const extraction = t.extraction as Extraction | null;
-          return { reportId: t.reportId, symptom: extraction?.symptom ?? null, errorMessages: extraction?.errorMessages ?? [] };
+          return {
+            reportId: t.reportId,
+            symptom: extraction?.symptom ?? null,
+            errorMessages: extraction?.errorMessages ?? [],
+            ...(regressions.has(t.reportId) ? { regression: true } : {}),
+          };
         }),
     };
   }
@@ -714,8 +916,9 @@ export class Store {
   }
 
   /**
-   * Incidents whose actions may not have run: waiting for GitHub, or created in the last day and
-   * still without an issue. Only those older than `minAgeMs`, to leave running jobs alone.
+   * Incidents whose actions may not have run: waiting for GitHub, created in the last day and still
+   * without an issue, come back in the last day, or resolved in the last day with reporters to tell
+   * or nothing in the knowledge base. Only those older than `minAgeMs`, to leave running jobs alone.
    */
   async unfinishedIncidents(minAgeMs: number, limit = 50): Promise<string[]> {
     const rows = await this.db
@@ -728,6 +931,13 @@ export class Store {
           or(
             eq(incidents.status, "sync_pending"),
             and(eq(incidents.status, "open"), isNull(incidents.githubIssue), gt(incidents.createdAt, new Date(Date.now() - 86_400_000))),
+            and(eq(incidents.status, "regressed"), gt(incidents.updatedAt, new Date(Date.now() - 86_400_000))),
+            and(
+              eq(incidents.status, "resolved"),
+              gt(incidents.resolvedAt, new Date(Date.now() - 86_400_000)),
+              sql`(EXISTS (SELECT 1 FROM notifications n WHERE n.incident_id = ${incidents.id} AND n.status = 'pending')
+                OR NOT EXISTS (SELECT 1 FROM knowledge_entries k WHERE k.incident_id = ${incidents.id} AND k.created_at >= ${incidents.resolvedAt}))`,
+            ),
           ),
         ),
       )

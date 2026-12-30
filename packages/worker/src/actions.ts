@@ -2,23 +2,25 @@
 import type { ChannelRegistry } from "@antibug/channels";
 import { buildComment, buildCorrectionComment, buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
 import type { Store } from "@antibug/db";
-import type { IssueTracker, TriageQueue } from "@antibug/integrations";
+import type { TriageQueue } from "@antibug/integrations";
+import { runResolution, type ResolutionDeps } from "./resolution";
 
-export interface ActionDeps {
-  store: Pick<Store, "getIncidentActions" | "recordPage" | "recordIssue" | "recordComment">;
+/** `tracker` is `null` while GitHub is not configured. */
+export interface ActionDeps extends ResolutionDeps {
+  store: ResolutionDeps["store"] & Pick<Store, "getIncidentActions" | "recordPage" | "recordIssue" | "recordComment">;
   queue: Pick<TriageQueue, "notify" | "fix">;
   channels: ChannelRegistry;
-  /** `null` while GitHub is not configured. */
-  tracker: IssueTracker | null;
-  log: (level: "info" | "warn" | "error", message: string, fields?: object) => void;
 }
 
 export async function runIncidentActions(incidentId: string, profile: SystemProfile, deps: ActionDeps): Promise<void> {
   const incident = await deps.store.getIncidentActions(incidentId);
   if (!incident) return;
 
+  const resolved = incident.status === "resolved";
+  if (resolved) await runResolution(incidentId, deps);
+
   // The alert goes first: it must not wait for GitHub.
-  if (incident.route.route === "page" && !incident.paged) {
+  if (!resolved && incident.route.route === "page" && !incident.paged) {
     const channel = profile.routing.pageChannel;
     if (!channel || !deps.channels.has(channel.kind)) {
       deps.log("warn", "nobody was paged: there is no page channel that can be written to", { incidentId });
@@ -35,10 +37,11 @@ export async function runIncidentActions(incidentId: string, profile: SystemProf
     }
   }
 
-  if (incident.route.route === "ai_fix") await deps.queue.fix(incidentId);
+  if (!resolved && incident.route.route === "ai_fix") await deps.queue.fix(incidentId);
 
   if (!deps.tracker) return;
   if (!incident.issue) {
+    if (resolved) return;
     const issue = await deps.tracker.upsertIssue(buildIssue(incident, profile));
     const covered = [...incident.pending.map((p) => p.reportId), ...incident.corrections.map((c) => c.correctionId)];
     await deps.store.recordIssue(incidentId, issue, covered);

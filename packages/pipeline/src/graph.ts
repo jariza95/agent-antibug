@@ -1,10 +1,12 @@
-/** Triage Strands Graph: `normalize → pii_original → language → redact → vision → pii_vision → extract → classify → dedup → urgency → route` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → redact → vision → pii_vision → extract → classify → dedup → known_issue → urgency → route` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
   computeUrgency,
   decideRoute,
   joinedUrgencyInput,
+  regressionFloor,
+  withRegression,
   ExtractionSchema,
   urgencyInput,
   type BugReport,
@@ -284,6 +286,22 @@ const dedup: Step = async (context) => {
     deps.log?.("dedup", error instanceof Error ? error.message : String(error));
   }
 };
+/** A resolved problem that is back (R14.4). Like `dedup`, a failure only means a new incident. */
+const knownIssue: Step = async (context) => {
+  const { sanitized, profile, deps, extraction, embedding, duplicate } = context;
+  if (!deps.dedup?.known || sanitized === undefined || !extraction || !embedding || duplicate) return;
+  try {
+    const options = { minSimilarity: profile.kb.minSimilarity, maxCandidates: profile.dedup.maxCandidates };
+    const candidates = await deps.dedup.known(embedding, options);
+    context.duplicate = await confirmDuplicate(deps.decider, profile, extraction, candidates, {
+      threshold: profile.thresholds.knownIssue,
+      key: "known_bug",
+    });
+  } catch (error) {
+    deps.log?.("known_issue", error instanceof Error ? error.message : String(error));
+  }
+};
+
 /** Deterministic: no model is involved (R6.6). */
 const urgency: Step = async (context) => {
   const { classification, duplicate, profile } = context;
@@ -291,7 +309,11 @@ const urgency: Step = async (context) => {
   const input = duplicate
     ? joinedUrgencyInput(duplicate.candidate, classification, context.evidence)
     : urgencyInput(classification, context.evidence);
-  context.urgency = computeUrgency(input, profile);
+  const computed = computeUrgency(input, profile);
+  const candidate = duplicate?.candidate;
+  // A resolved problem that comes back goes one level up (R14.5).
+  const floor = candidate?.resolved ? regressionFloor(candidate.resolved.priority, computed.priority) : candidate?.regressionFloor;
+  context.urgency = withRegression(computed, floor);
 };
 
 /** Deterministic too (R7). */
@@ -346,6 +368,7 @@ const STEPS: [id: string, step: Step][] = [
   ["extract", extract],
   ["classify", classifyStep],
   ["dedup", dedup],
+  ["known_issue", knownIssue],
   ["urgency", urgency],
   ["route", route],
 ];

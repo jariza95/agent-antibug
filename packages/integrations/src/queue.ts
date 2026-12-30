@@ -34,7 +34,7 @@ export interface TriageJob {
 /** A message for the reporter, already in their language, or an alert for the team. */
 export interface OutboxJob {
   reportId: string;
-  kind: "ack" | "follow_up" | "triage_summary" | "page";
+  kind: "ack" | "follow_up" | "triage_summary" | "resolved" | "page";
   text: string;
   /** Where to write; by default, the thread of the report. */
   channel?: Channel;
@@ -123,6 +123,25 @@ export class TriageQueue {
       // Finished jobs are removed, so that the incident can be queued again later.
       // A report that joins has its own job: the one of the incident may be running already.
       { jobId: reportId ? `${incidentId}.${reportId}` : incidentId, attempts: 6, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true },
+    );
+  }
+
+  /**
+   * Runs what follows from resolving an incident, a little later: closing an issue and merging its
+   * Pull Request arrive as two events. `key` names the event, so that none is lost.
+   */
+  async resolve(incidentId: string, key: string, delayMs: number): Promise<void> {
+    await this.incidents.add(
+      "act",
+      { incidentId },
+      {
+        jobId: `${incidentId}.resolved.${key}`,
+        delay: delayMs,
+        attempts: 6,
+        backoff: { type: "exponential", delay: 30_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
     );
   }
 

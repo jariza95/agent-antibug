@@ -1,4 +1,5 @@
-/** An open incident that a new report may belong to (R9). */
+/** An incident that a new report may belong to: an open one (R9) or a resolved one (R14.4). */
+import type { Priority } from "../profile/schema";
 import type { RoutingDecision } from "../routing";
 
 export interface IncidentCandidate {
@@ -21,4 +22,8 @@ export interface IncidentCandidate {
   /** Highest confidence with which one of its reports was classified as a server outage. */
   outageConfidence?: number;
   route: RoutingDecision;
+  /** Set once the incident has come back after being resolved. */
+  regressionFloor?: Priority;
+  /** Only for a resolved incident, found in the knowledge base. */
+  resolved?: { priority: Priority; workaround: string | null };
 }

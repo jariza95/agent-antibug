@@ -6,7 +6,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { v7 as uuid } from "uuid";
 import type { Classification, IncidentFacts, Reassessment, RoutingDecision, UrgencyResult } from "@antibug/core";
-import { auditLog, feedbackLabels, incidentEvents, incidents, reports, triageResults } from "./schema";
+import { auditLog, feedbackLabels, incidentEvents, incidents, notifications, reports, triageResults } from "./schema";
 
 export type FeedbackField = "layer" | "service" | "priority" | "dedup";
 
@@ -27,7 +27,7 @@ export type Assess = (facts: IncidentFacts, forced?: string) => Reassessment;
 export class CorrectionError extends Error {}
 
 type Tx = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
-const OPEN = ["open", "sync_pending"];
+const OPEN = ["open", "sync_pending", "regressed"];
 
 export class CorrectionStore {
   constructor(private readonly db: NodePgDatabase) {}
@@ -98,6 +98,7 @@ export class CorrectionStore {
       const ids = moved.map((r) => r.id);
       await tx.update(reports).set({ incidentId: targetId }).where(inArray(reports.id, ids));
       await tx.update(triageResults).set({ incidentId: targetId }).where(inArray(triageResults.reportId, ids));
+      await tx.update(notifications).set({ incidentId: targetId }).where(inArray(notifications.reportId, ids));
 
       const facts = await factsOf(tx, targetId, target);
       const { urgency, route } = assess(facts);
@@ -164,6 +165,7 @@ async function finishSplit(
   // The incident must exist before anything points to it.
   await tx.update(reports).set({ incidentId: created }).where(eq(reports.id, reportId));
   await tx.update(triageResults).set({ incidentId: created }).where(eq(triageResults.reportId, reportId));
+  await tx.update(notifications).set({ incidentId: created }).where(eq(notifications.reportId, reportId));
   await tx.insert(incidentEvents).values({ id: uuid(), incidentId: created, type: "created", after: { priority: urgency.priority, serviceId }, actor: actor.email });
 
   const rest = await factsOf(tx, incident.id, incident);
@@ -213,9 +215,10 @@ async function factsOf(
     : [];
   // The latest triage of each report.
   const latest = new Map(triages.map((t) => [t.reportId, t.classification as Classification | null]));
-  const manualPriority = (incident.urgency as UrgencyResult | null)?.setByPerson;
+  const { setByPerson: manualPriority, regressionFloor } = (incident.urgency as UrgencyResult | null) ?? {};
   return {
     ...(manualPriority ? { manualPriority } : {}),
+    ...(regressionFloor ? { regressionFloor } : {}),
     serviceId: incident.serviceId,
     layer: incident.layer,
     classifications: [...latest.values()].filter((c): c is Classification => c !== null),

@@ -5,7 +5,16 @@ import { describe, expect, it } from "vitest";
 import { parseProfile } from "./profile/parse";
 import type { IncidentCandidate } from "./models/incident";
 import type { Classification } from "./models/triage";
-import { computeUrgency, joinedUrgencyInput, PRIORITIES, propagation, urgencyInput, type UrgencyInput } from "./urgency";
+import {
+  computeUrgency,
+  joinedUrgencyInput,
+  PRIORITIES,
+  propagation,
+  regressionFloor,
+  urgencyInput,
+  withRegression,
+  type UrgencyInput,
+} from "./urgency";
 
 const parsed = parseProfile(
   readFileSync(fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
@@ -205,5 +214,24 @@ describe("computeUrgency", () => {
         expect(rank({ ...input, blocked: [...input.blocked, extra] })).toBeLessThanOrEqual(rank(input));
       }),
     );
+  });
+});
+
+describe("a regression", () => {
+  const urgency = { score: 20, priority: "P4" as const, factors: [], explanation: "P4 (score 20.0)." };
+
+  it("is one level above the more urgent of what it was and what it is", () => {
+    expect(regressionFloor("P2", "P4")).toBe("P1");
+    expect(regressionFloor("P3", "P1")).toBe("P0");
+    expect(regressionFloor("P0", "P4")).toBe("P0");
+  });
+
+  it("holds the priority there, once, without lowering a higher one", () => {
+    const raised = withRegression(urgency, "P2");
+    expect(raised).toMatchObject({ priority: "P2", regressionFloor: "P2" });
+    expect(raised.explanation).toBe("A resolved problem came back: at least P2. P4 (score 20.0).");
+    expect(withRegression(raised, "P2")).toEqual(raised);
+    expect(withRegression({ ...urgency, priority: "P0" }, "P2").priority).toBe("P0");
+    expect(withRegression(urgency, undefined)).toBe(urgency);
   });
 });

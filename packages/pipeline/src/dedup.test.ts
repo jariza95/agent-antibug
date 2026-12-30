@@ -125,3 +125,43 @@ describe("the dedup step of the graph", () => {
     expect(log).toHaveBeenCalledWith("dedup", "quota exceeded");
   });
 });
+
+describe("the known issue step of the graph", () => {
+  const embed = async () => [1, 0];
+  const resolved = candidate("old", {
+    severity: { level: 1, label: "minor" },
+    blocked: [0],
+    frustration: [0],
+    reportCount: 1,
+    route: { route: "human", ruleId: "human_default", explanation: "A person decides what to do with it." },
+    resolved: { priority: "P2", workaround: "Reload the page." },
+  });
+  const knownBug = (noul: number): Record<string, FakeAnswer> => ({ known_bug: { type: "noul", noul } });
+
+  it("finds a resolved incident that is back and raises its priority one level", async () => {
+    const known = vi.fn(async () => [resolved]);
+    const outcome = await runTriage(report, profile, {
+      model: new FakeLlm(() => EXTRACTION),
+      decider: new FakeDecisionEngine(knownBug(0.9)),
+      redact: async (data: Uint8Array) => Buffer.from(data),
+      pii: { anonymize: async (text) => ({ text, entities: [] }) },
+      dedup: { embed, candidates: async () => [], known },
+    });
+    expect(known).toHaveBeenCalledWith([1, 0], { minSimilarity: profile.kb.minSimilarity, maxCandidates: profile.dedup.maxCandidates });
+    expect(outcome.duplicate).toMatchObject({ candidate: { incidentId: "old", resolved: { workaround: "Reload the page." } } });
+    // The report alone is far less urgent than P1, one above what the incident was.
+    expect(outcome.urgency).toMatchObject({ priority: "P1", regressionFloor: "P1" });
+    expect(outcome.urgency!.explanation).toContain("A resolved problem came back");
+    expect(outcome.route!.route).toBe("human");
+  });
+
+  it("is not asked when an open incident already matches, and ignores weak matches", async () => {
+    const known = vi.fn(async () => [resolved]);
+    await run({ embed, candidates: async () => [candidate("a")], known }, { a: 0.99 });
+    expect(known).not.toHaveBeenCalled();
+    const { outcome } = await run({ embed, candidates: async () => [], known }, {});
+    expect(known).toHaveBeenCalled();
+    expect(outcome.duplicate).toBeNull();
+    expect(outcome.urgency!.regressionFloor).toBeUndefined();
+  });
+});

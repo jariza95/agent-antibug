@@ -8,7 +8,7 @@ import { OUTBOX_QUEUE, QUEUE_PREFIX, type OutboxJob } from "@antibug/integration
 
 export interface OutboxWorkerOptions {
   connection: Redis;
-  store: Pick<Store, "loadReport">;
+  store: Pick<Store, "loadReport" | "markNotified">;
   channels: ChannelRegistry;
   log: (level: "info" | "warn" | "error", message: string, fields?: object) => void;
 }
@@ -30,6 +30,7 @@ export function createOutboxWorker({ connection, store, channels, log }: OutboxW
         ...(report ? { recipient: report.reporter.externalId } : {}),
         ...(subject ? { subject } : {}),
       });
+      if (kind === "resolved") await store.markNotified(reportId);
       log("info", "message sent", { reportId, kind });
     },
     { connection, prefix: QUEUE_PREFIX, concurrency: 4 },

@@ -42,6 +42,10 @@ const store = createStore(pool, config.ANTIBUG_DATA_KEY);
 const signingSecret = env["SLACK_SIGNING_SECRET"];
 const slackChannels = (env["SLACK_CHANNELS"] ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 
+// Without a secret, GitHub cannot resolve incidents.
+const githubSecret = env["GITHUB_WEBHOOK_SECRET"];
+if (githubSecret && githubSecret.length < 24) throw new Error("GITHUB_WEBHOOK_SECRET must have 24 characters or more");
+
 // Email reaches the API only through a provider's webhook; the worker reads mailboxes.
 const signingKey = env["MAILGUN_SIGNING_KEY"];
 const emailAddress = env["EMAIL_ADDRESS"];
@@ -78,6 +82,7 @@ const app = buildServer({
       }
     : {}),
   logger: true,
+  ...(githubSecret ? { githubWebhook: { secret: githubSecret, store, queue } } : {}),
   webhooks: signingSecret
     ? [{ adapter: new SlackAdapter({ signingSecret }), store, queue, profile: () => readApproval(profilePath), channels: slackChannels }]
     : [],

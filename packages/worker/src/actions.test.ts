@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { channelRegistry, type ChannelAdapter } from "@antibug/channels";
 import { computeUrgency, parseProfile, type IssueContent, type Route } from "@antibug/core";
-import type { IncidentActions } from "@antibug/db";
+import type { IncidentActions, Resolution } from "@antibug/db";
 import type { OutboxJob } from "@antibug/integrations";
 import { runIncidentActions, type ActionDeps } from "./actions";
 
@@ -13,7 +13,14 @@ const parsed = parseProfile(
 if (!parsed.ok) throw new Error("the demo profile must be valid");
 const profile = parsed.profile;
 
-function setup(route: Route, options: { incident?: Partial<IncidentActions>; noTracker?: boolean; noChannel?: boolean } = {}) {
+interface Options {
+  incident?: Partial<IncidentActions>;
+  noTracker?: boolean;
+  noChannel?: boolean;
+  resolution?: Resolution;
+}
+
+function setup(route: Route, options: Options = {}) {
   const sent: OutboxJob[] = [];
   const fixes: string[] = [];
   const opened: IssueContent[] = [];
@@ -38,6 +45,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
     reportCount: 1,
     needsReview: false,
     paged: false,
+    status: "open",
     issue: null,
     pending: [],
     corrections: [],
@@ -49,13 +57,25 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
       recordPage: async () => void recorded.push("page"),
       recordIssue: async (_id, issue, covered = []) => void recorded.push([`issue ${issue.number}`, ...covered].join(" ")),
       recordComment: async (_id, reportId) => void recorded.push(`comment ${reportId}`),
+      getResolution: async () => options.resolution ?? null,
+      markNotificationQueued: async (id) => void recorded.push(`queued ${id}`),
+      saveKnowledge: async (_id, knowledge) => void recorded.push(`knowledge ${knowledge.workaround} ${knowledge.prUrl}`),
     },
     queue: { notify: async (job) => void sent.push(job), fix: async (id) => void fixes.push(id) },
     channels: channelRegistry(options.noChannel ? [] : [{ kind: "slack" } as ChannelAdapter]),
+    translate: async (english, language) => `[${language}] ${english}`,
+    learn: async (bug) => ({
+      symptom: bug.symptom,
+      rootCause: null,
+      fixSummary: bug.pullRequests[0]?.title ?? null,
+      workaround: bug.comments[0] ?? null,
+    }),
     tracker: options.noTracker
       ? null
       : {
-          updateIssue: async (ref, comment) => void updated.push(`#${ref.number} ${comment.labels.join(",")} ${comment.marker}`),
+          updateIssue: async (ref, comment) =>
+            void updated.push(`#${ref.number} ${comment.labels.join(",")} ${comment.marker}${comment.reopen ? " reopen" : ""}`),
+          readResolution: async () => ({ pullRequests: [{ title: "Fix the total", body: "" }], comments: ["Reload the page."] }),
           upsertIssue: async (issue) => {
             opened.push(issue);
             return { repo: issue.repo, number: 5, url: "u" };
@@ -135,5 +155,52 @@ describe("runIncidentActions", () => {
     expect(opened).toEqual([]);
     expect(recorded).toEqual([]);
     expect(logs[0]).toContain("nobody was paged");
+  });
+});
+
+describe("a resolved incident", () => {
+  const resolution: Resolution = {
+    incidentId: "i1",
+    title: "The shop is down",
+    symptom: "Paying fails",
+    errorMessages: [],
+    resolvedAt: "2026-01-01T00:00:00.000Z",
+    issue: { repo: "a/b", number: 3 },
+    pullRequests: [{ repo: "a/b", number: 4, url: "https://github.com/a/b/pull/4" }],
+    notifications: [
+      { id: "n1", reportId: "r2", language: "es", channelKind: "slack" },
+      { id: "n2", reportId: "r3", language: "en", channelKind: "slack" },
+      { id: "n3", reportId: "r4", language: "en", channelKind: "discord" },
+    ],
+    needsKnowledge: true,
+  };
+  const incident = { status: "resolved", issue: { repo: "a/b", number: 3 } };
+
+  it("tells each reporter in their language and keeps what was learnt", async () => {
+    const { run, sent, recorded, opened, fixes } = setup("page", { incident, resolution });
+    await run();
+    expect(sent.map((job) => [job.reportId, job.kind, job.text.slice(0, 8)])).toEqual([
+      ["r2", "resolved", "[es] The"],
+      ["r3", "resolved", "The prob"],
+    ]);
+    // Nothing can be sent to Discord yet: that one stays pending. Nobody is paged.
+    expect(recorded).toEqual(["queued n1", "queued n2", "knowledge Reload the page. https://github.com/a/b/pull/4"]);
+    expect(opened).toEqual([]);
+    expect(fixes).toEqual([]);
+  });
+
+  it("opens no issue for one that never had it", async () => {
+    const { run, opened } = setup("human", { incident: { status: "resolved" }, resolution: { ...resolution, needsKnowledge: false } });
+    await run();
+    expect(opened).toEqual([]);
+  });
+});
+
+describe("an incident that came back", () => {
+  it("reopens the issue with the report that brought it", async () => {
+    const pending = [{ reportId: "r2", symptom: "Again", errorMessages: [], regression: true }];
+    const { run, updated } = setup("human", { incident: { status: "regressed", issue: { repo: "a/b", number: 3 }, pending } });
+    await run();
+    expect(updated).toEqual([expect.stringMatching(/^#3 priority:P\d <!-- antibug:report:r2 --> reopen$/)]);
   });
 });
