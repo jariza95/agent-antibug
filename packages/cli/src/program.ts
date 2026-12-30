@@ -5,6 +5,7 @@ import { addEvalCommand } from "./eval";
 import { addOnboardCommand } from "./onboard";
 import { addProfileCommands } from "./profile";
 import { addTriageCommand } from "./triage";
+import { addUserCommand } from "./user";
 
 export interface CliIo {
   out: (text: string) => void;
@@ -40,6 +41,7 @@ export function buildProgram(io: CliIo = defaultIo): Command {
   addClassifyCommand(program, io);
   addTriageCommand(program, io);
   addEvalCommand(program, io);
+  addUserCommand(program, io);
 
   return program;
 }

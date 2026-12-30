@@ -1,0 +1,29 @@
+<% layout("./layout", { title: it.review ? "Review queue" : "Incidents" }) %>
+<h1><%= it.review ? "Review queue" : "Incidents" %></h1>
+<form method="get" action="<%= it.review ? "/review" : "/" %>" class="filters">
+  <% for (const name of it.names) { %>
+  <label><%= name %> <input name="<%= name %>" value="<%= it.filters[name] ?? "" %>" size="10"></label>
+  <% } %>
+  <button>Filter</button>
+</form>
+<% if (it.incidents.length === 0) { %>
+<p>No incidents.</p>
+<% } else { %>
+<table>
+  <thead><tr><th>Priority</th><th>Title</th><th>Service</th><th>Layer</th><th>Route</th><th>Status</th><th>Reports</th><th>Created (UTC)</th></tr></thead>
+  <tbody>
+    <% for (const i of it.incidents) { %>
+    <tr>
+      <td class="p <%= i.priority %>"><%= i.priority %></td>
+      <td><a href="/incidents/<%= i.id %>"><%= i.title %></a><% if (i.needsReview) { %> <span class="tag">review</span><% } %></td>
+      <td><%= i.serviceId %></td>
+      <td><%= i.layer %></td>
+      <td><%= i.route %></td>
+      <td><%= i.status %></td>
+      <td><%= i.reportCount %></td>
+      <td><%= i.createdAt.toISOString().slice(0, 16).replace("T", " ") %></td>
+    </tr>
+    <% } %>
+  </tbody>
+</table>
+<% } %>

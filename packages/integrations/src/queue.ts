@@ -90,6 +90,20 @@ export class TriageQueue {
     );
   }
 
+  /** The reports that gave up, the latest first. */
+  async deadJobs(limit = 100): Promise<DeadJob[]> {
+    const jobs = await this.dead.getJobs(["waiting", "delayed", "prioritized"], 0, limit - 1);
+    return jobs.map((job) => job.data);
+  }
+
+  /** Queues a report that had given up (R21.3). */
+  async retry(reportId: string): Promise<void> {
+    // Its old jobs would make the new one be ignored.
+    await this.queue.remove(reportId);
+    await this.dead.remove(reportId);
+    await this.enqueue(reportId);
+  }
+
   /** `key` names the message, so that it is not queued twice. */
   async notify(job: OutboxJob, key: string): Promise<void> {
     await this.outbox.add("notify", job, {

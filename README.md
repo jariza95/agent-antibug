@@ -50,7 +50,8 @@ flowchart LR
 | Deduplication of reports into incidents | Done |
 | Production errors from Sentry | Done; not yet tried against real Sentry |
 | Fix agent and knowledge base | Pending |
-| Dashboard and first published release | Pending |
+| Dashboard: incidents, review queue and failed reports | Done |
+| Corrections, metrics and first published release | Pending |
 
 The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
 
@@ -284,6 +285,26 @@ With Sentry configured, Antibug looks up the unresolved errors of the likely ser
 2. In the profile, give each service its `sentry.project` and, if several share a project, `sentry.tags`.
 
 The "error rate" of the formula is the volume of events in the window, from 0 with none to 1 at `observability.errorEventsCap` (100); it is not a share of failed requests. If Sentry does not answer, the report is triaged without it and the explanation says so. The extra lookup costs one more Decider request per report.
+
+## Dashboard
+
+The API serves a dashboard at `http://localhost:8080`: incidents with filters, their reports, screenshots, decisions and history, the review queue and the reports that failed, with a button to retry them.
+
+Create the first user inside the container; it asks for a password of 12 characters or more:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec api node --import tsx packages/db/src/create-user.ts you@example.com admin
+```
+
+With a database reachable from your machine, `pnpm agent-antibug user create you@example.com --role admin` does the same.
+
+| Role | Can |
+|---|---|
+| `viewer` | See incidents, the English text without personal data, decisions and history. |
+| `triager` | Also see the original text, the reporter and the screenshots (which are not redacted), use the review queue and retry failed reports. |
+| `admin` | The same as `triager` for now. |
+
+Passwords are stored with Argon2id, sessions last 8 hours, forms carry a CSRF token and logins are rate limited. Outside `localhost` the session cookie is only sent over HTTPS, so put the dashboard behind a TLS proxy. Every view of an incident with its original text is recorded in the audit log.
 
 ## Choose your model
 

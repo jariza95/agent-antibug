@@ -11,7 +11,8 @@ import {
   withSecretFiles,
 } from "@antibug/integrations";
 import { SlackAdapter } from "@antibug/channels";
-import { createPool, createStore, migrate } from "@antibug/db";
+import { createDashboardStore, createPool, createStore, migrate } from "@antibug/db";
+import { redisSessions } from "./dashboard/sessions";
 import { parseApiKeys } from "./auth";
 import { httpChecker } from "./health";
 import { profilePathFromEnv, readApproval } from "./profile";
@@ -47,6 +48,14 @@ const emailAddress = env["EMAIL_ADDRESS"];
 const emailPerHour = Number(env["EMAIL_MAX_PER_HOUR"]) || 10;
 
 const app = buildServer({
+  dashboard: {
+    store: createDashboardStore(pool, config.ANTIBUG_DATA_KEY),
+    sessions: redisSessions(redis),
+    storage,
+    queue,
+    limit: (key, max, windowSeconds) => underLimit(redis, key, max, windowSeconds),
+    fakeDecider: env["DECIDER_ENGINE"] === "fake",
+  },
   ...(signingKey && emailAddress
     ? {
         emailWebhook: {

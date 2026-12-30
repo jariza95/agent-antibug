@@ -1,0 +1,18 @@
+<% layout("./layout", { title: "Failed reports" }) %>
+<h1>Failed reports</h1>
+<% if (it.jobs.length === 0) { %>
+<p>No report failed.</p>
+<% } else { %>
+<table>
+  <thead><tr><th>Report</th><th>Reason</th><th></th></tr></thead>
+  <tbody>
+    <% for (const job of it.jobs) { %>
+    <tr>
+      <td><code><%= job.reportId %></code></td>
+      <td><%= job.reason %></td>
+      <td><form method="post" action="/dead/<%= job.reportId %>/retry"><input type="hidden" name="_csrf" value="<%= it.session.csrf %>"><button>Retry</button></form></td>
+    </tr>
+    <% } %>
+  </tbody>
+</table>
+<% } %>

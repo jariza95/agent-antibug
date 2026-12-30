@@ -13,6 +13,7 @@
     },
     "dependencies": {
         "@antibug/core": "workspace:*",
+        "@antibug/db": "workspace:*",
         "@antibug/decider": "workspace:*",
         "@antibug/eval": "workspace:*",
         "@antibug/integrations": "workspace:*",

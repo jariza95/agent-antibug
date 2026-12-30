@@ -1,0 +1,83 @@
+<% layout("./layout", { title: it.incident.title }) %>
+<% const i = it.incident; const urgency = i.urgency; const routing = i.routing; const evidence = i.evidence; %>
+<h1><span class="p <%= i.priority %>"><%= i.priority %></span> <%= i.title %></h1>
+<p><%= i.serviceId %> · <%= i.layer %> · <%= i.status %> · <%= i.reportCount %> report(s)<% if (i.needsReview) { %> · <span class="tag">review</span><% } %>
+<% if (i.github) { %> · <a href="https://github.com/<%= i.github.repo %>/issues/<%= i.github.issue %>" rel="noreferrer"><%= i.github.repo %>#<%= i.github.issue %></a><% } %></p>
+
+<h2>Priority</h2>
+<p><%= urgency.explanation %></p>
+<% if (urgency.factors) { %>
+<table>
+  <thead><tr><th>Factor</th><th>Value</th><th>Weight</th><th>Contribution</th></tr></thead>
+  <tbody>
+    <% for (const f of urgency.factors) { %>
+    <tr><td><%= f.name %></td><td><%= Number(f.raw).toFixed(2) %></td><td><%= f.weight %></td><td><%= Number(f.contribution).toFixed(1) %></td></tr>
+    <% } %>
+  </tbody>
+</table>
+<% } %>
+
+<h2>Route</h2>
+<p><% if (routing) { %><code><%= routing.route %></code> (rule <code><%= routing.ruleId %></code>): <%= routing.explanation %><% } else { %>Not routed.<% } %></p>
+
+<% if (evidence && evidence.issues && evidence.issues.length) { %>
+<h2>Production errors</h2>
+<ul>
+  <% for (const e of evidence.issues) { %>
+  <li><%= e.title %> (<%= e.events %> events, <%= e.usersAffected %> users)<% if (it.webUrl(e.url)) { %> <a href="<%= e.url %>" rel="noreferrer">open</a><% } %></li>
+  <% } %>
+</ul>
+<% } %>
+
+<% for (const r of i.reports) { %>
+<section>
+  <h2>Report from <%= r.channel %> · <%= r.language ?? "?" %> · <%= r.receivedAt.toISOString().slice(0, 16).replace("T", " ") %></h2>
+  <% if (r.flags.length) { %><p>Flags: <%= r.flags.join(", ") %></p><% } %>
+  <% if (r.original) { %>
+  <h3>Original (<%= r.original.reporter %>)</h3>
+  <pre><%= r.original.text %></pre>
+  <% for (const reply of r.original.followUps) { %><pre><%= reply %></pre><% } %>
+  <% } %>
+  <h3>English, without personal data</h3>
+  <pre><%= r.textEn ?? "-" %></pre>
+
+  <% for (const a of r.attachments) { %>
+    <% if (a.status !== "accepted") { %>
+    <p>Attachment rejected: <%= a.rejectionReason %></p>
+    <% } else { %>
+    <figure>
+      <% if (r.original) { %><img src="/attachments/<%= a.id %>" alt="Screenshot of the report"><% } %>
+      <% if (a.vision) { %><figcaption><%= a.vision.description %></figcaption><% } %>
+    </figure>
+    <% } %>
+  <% } %>
+
+  <% if (r.extraction) { %>
+  <h3>Extracted</h3>
+  <dl>
+    <% for (const [name, value] of Object.entries(r.extraction)) { %>
+    <dt><%= name %></dt><dd><%= typeof value === "string" ? value : JSON.stringify(value) %></dd>
+    <% } %>
+  </dl>
+  <% } %>
+
+  <% if (r.decisions.length) { %>
+  <h3>Decisions</h3>
+  <table>
+    <thead><tr><th>Question</th><th>Answer and probabilities</th><th>Model</th><th>ms</th></tr></thead>
+    <tbody>
+      <% for (const d of r.decisions) { %>
+      <tr><td><%= d.question %></td><td><code><%= JSON.stringify(d.answer) %></code></td><td><%= d.model %></td><td><%= d.latencyMs %></td></tr>
+      <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<% } %>
+
+<h2>History</h2>
+<ul>
+  <% for (const e of i.events) { %>
+  <li><%= e.createdAt.toISOString().slice(0, 16).replace("T", " ") %> · <%= e.type %> · <%= e.actor %></li>
+  <% } %>
+</ul>

@@ -58,6 +58,8 @@ services:
       # name:secret pairs, separated by commas. Without any, /v1 rejects every request.
       ANTIBUG_API_KEYS: ${ANTIBUG_API_KEYS:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # Only to warn in the dashboard when answers are simulated.
+      DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
       # With a signing secret, Slack events are received at /webhooks/slack.
       SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
       SLACK_CHANNELS: ${SLACK_CHANNELS:-}

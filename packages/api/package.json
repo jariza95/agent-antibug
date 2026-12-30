@@ -17,10 +17,15 @@
         "@antibug/core": "workspace:*",
         "@antibug/db": "workspace:*",
         "@antibug/integrations": "workspace:*",
+        "@fastify/cookie": "11.1.6",
+        "@fastify/formbody": "9.0.2",
         "@fastify/multipart": "10.1.10",
         "@fastify/rate-limit": "11.3.1",
+        "@node-rs/argon2": "2.2.2",
         "bullmq": "6.9.3",
+        "eta": "4.6.2",
         "fastify": "^5.6.0",
+        "htmx.org": "2.0.11",
         "ioredis": "^5.11.1"
     }
 }

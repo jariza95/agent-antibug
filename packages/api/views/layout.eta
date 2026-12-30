@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <title><%= it.title %> · Agent Antibug</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/htmx.js" defer></script>
+</head>
+<body>
+  <% if (it.fakeDecider) { %>
+  <p class="banner" role="alert">DECIDER_ENGINE=fake: classifications and priorities are simulated and mean nothing.</p>
+  <% } %>
+  <% if (it.session) { %>
+  <nav>
+    <a href="/">Incidents</a>
+    <% if (it.atLeast(it.session.role, "triager")) { %>
+    <a href="/review">Review queue</a>
+    <a href="/dead">Failed reports</a>
+    <% } %>
+    <span class="who"><%= it.session.email %> (<%= it.session.role %>)</span>
+    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= it.session.csrf %>"><button>Log out</button></form>
+  </nav>
+  <% } %>
+  <main>
+    <%~ it.body %>
+  </main>
+</body>
+</html>
