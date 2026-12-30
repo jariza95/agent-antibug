@@ -13,6 +13,9 @@ const FILE_BACKED = [
   "SLACK_BOT_TOKEN",
   "GITHUB_APP_PRIVATE_KEY",
   "SENTRY_AUTH_TOKEN",
+  "IMAP_URL",
+  "SMTP_URL",
+  "MAILGUN_SIGNING_KEY",
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
 ];
@@ -65,7 +68,10 @@ export function loadServiceConfig(env: NodeJS.ProcessEnv): ServiceConfig {
 }
 
 /** Hosts reached over the internal network of the compose file, or this machine. */
-const LOCAL_HOSTS = new Set(["postgres", "redis", "minio", "localhost", "127.0.0.1", "::1", "[::1]"]);
+const LOCAL_HOSTS = new Set(["postgres", "redis", "minio", "greenmail", "localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/** Whether a mail server is reached over the network without TLS from the start. */
+export const isRemoteMail = (url: string): boolean => !LOCAL_HOSTS.has(new URL(url).hostname);
 
 /** A warning for each external data service used without TLS (R19.10). */
 export function tlsWarnings(config: ServiceConfig): string[] {

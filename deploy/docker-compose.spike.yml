@@ -11,6 +11,17 @@
 # To remove it: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml down`.
 
 services:
+  # A mail server for trying the email channel without an account: SMTP on 3025, IMAP on 3143,
+  # any password. In deploy/.env: EMAIL_ADDRESS=bugs@example.com,
+  # IMAP_URL=imap://bugs%40example.com:x@greenmail:3143 and SMTP_URL=smtp://greenmail:3025
+  greenmail:
+    image: greenmail/standalone:2.1.8
+    ports:
+      - "127.0.0.1:3025:3025"
+      - "127.0.0.1:3143:3143"
+    networks:
+      - internal
+      - egress
   # Ports cannot be published from the `internal` network alone, hence `egress` here.
   presidio-analyzer:
     ports:

@@ -60,9 +60,10 @@ export async function processReport(
   if (!loaded) return { status: "skipped" };
   const adapter = deps.channels.get(loaded.report.channel.kind);
 
-  if (job.files && adapter) {
+  if (job.files && adapter?.fetchAttachment) {
     const log = (message: string) => deps.triage.log?.("attachments", message);
-    const saved = await saveFiles(loaded, job.files, adapter, profile.images, deps, attempt >= DECIDER_ATTEMPTS, log);
+    const fetchFile = adapter.fetchAttachment.bind(adapter);
+    const saved = await saveFiles(loaded, job.files, fetchFile, profile.images, deps, attempt >= DECIDER_ATTEMPTS, log);
     if (!saved) throw new RetryLater("a file could not be downloaded");
     loaded = (await deps.store.loadReport(reportId))!;
   }

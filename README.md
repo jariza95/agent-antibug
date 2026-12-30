@@ -2,7 +2,7 @@
 
 A self-hosted bug triage agent written in TypeScript. The command is `agent-antibug`. It receives reports from channels such as Slack or email, with screenshots and in any language, classifies them, computes their urgency, routes them to the responsible team and, in low-risk cases, proposes a fix as a draft Pull Request.
 
-> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API or Slack, grouping of duplicates, routing to GitHub Issues and alerts, production errors from Sentry, the demo shop and the evaluation dataset work. The fix agent and the other channels are not implemented yet.
+> **Under development.** Today, system profile discovery, validation and approval, triage and prioritization of reports with screenshots, from the command line, the report API, Slack or email, grouping of duplicates, routing to GitHub Issues and alerts, production errors from Sentry, the demo shop and the evaluation dataset work. The fix agent and Discord are not implemented yet.
 
 ## How it will work
 
@@ -45,7 +45,8 @@ flowchart LR
 | Persistence, report API and worker | Done |
 | Slack, with follow-up questions | Done; not yet tried against a real workspace |
 | Routing, GitHub Issues and alerts | Done; not yet tried against real GitHub |
-| Email and Discord | Pending |
+| Email, by IMAP or an inbound webhook | Done; tried with a test mail server |
+| Discord | Pending |
 | Deduplication of reports into incidents | Done |
 | Production errors from Sentry | Done; not yet tried against real Sentry |
 | Fix agent and knowledge base | Pending |
@@ -246,6 +247,21 @@ Every incident becomes an issue in the repository of its service, labeled `antib
 - If GitHub fails, the incident waits as `sync_pending` and is tried again every 10 minutes. Rate limits are respected.
 - An alert names the owners by their GitHub handle; it does not mention them in Slack.
 - The issue links to `<project.dashboardUrl>/incidents/<id>`. The dashboard does not exist yet.
+
+## Email
+
+Mail sent to a mailbox becomes a report, with its attached and embedded screenshots. The sender gets an acknowledgement and then the result, in the same thread and in their language, and is asked for details if the report is vague.
+
+Set `EMAIL_ADDRESS`, `IMAP_URL` and `SMTP_URL` in `deploy/.env`. The `worker` reads the unread messages of the inbox every 30 seconds and marks them as read once stored. Use a mailbox dedicated to this.
+
+With Mailgun you can skip IMAP: create an inbound route that forwards to `https://<your-address>/webhooks/email/mime`, and set `MAILGUN_SIGNING_KEY`. The `api` accepts only signed requests less than 5 minutes old, each once.
+
+- Automatic messages (out of office, bounces, mailing lists, `no-reply`) and the mailbox's own messages are ignored, and replies are marked `Auto-Submitted`, so that no loop starts.
+- Only the reporter's replies are added to a report. The quoted messages and the signature are removed from them.
+- One address may open 10 reports an hour (`EMAIL_MAX_PER_HOUR`).
+- The sender of a message can be forged, and Antibug does not check SPF or DKIM: rely on your mail provider for that.
+
+To try it locally, `deploy/docker-compose.spike.yml` has a test mail server; its comment shows the settings.
 
 ## Duplicates
 

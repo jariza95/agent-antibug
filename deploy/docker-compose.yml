@@ -61,6 +61,10 @@ services:
       # With a signing secret, Slack events are received at /webhooks/slack.
       SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
       SLACK_CHANNELS: ${SLACK_CHANNELS:-}
+      # With Mailgun's signing key, email is also received at /webhooks/email/mime.
+      EMAIL_ADDRESS: ${EMAIL_ADDRESS:-}
+      MAILGUN_SIGNING_KEY: ${MAILGUN_SIGNING_KEY:-}
+      EMAIL_MAX_PER_HOUR: ${EMAIL_MAX_PER_HOUR:-10}
     healthcheck:
       # Liveness: it is enough that the process responds (/health returns 503 if a dependency is down).
       test:
@@ -115,6 +119,12 @@ services:
       SENTRY_AUTH_TOKEN: ${SENTRY_AUTH_TOKEN:-}
       SENTRY_ORG: ${SENTRY_ORG:-}
       SENTRY_URL: ${SENTRY_URL:-}
+      # Reads the reports of a mailbox and answers them.
+      EMAIL_ADDRESS: ${EMAIL_ADDRESS:-}
+      IMAP_URL: ${IMAP_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      EMAIL_POLL_SECONDS: ${EMAIL_POLL_SECONDS:-30}
+      EMAIL_MAX_PER_HOUR: ${EMAIL_MAX_PER_HOUR:-10}
       DECIDER_ENGINE: ${DECIDER_ENGINE:-http}
       DECIDER_URL: ${DECIDER_URL:-http://decider:8000}
       DECIDER_MODEL: ${DECIDER_MODEL:-StrandsAgents/strands-decider-E2B-gemma4-v2-2611}

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { APP_NAME, loggerOptions, VERSION, type ApprovalCheck } from "@antibug/core";
 import { DEFAULT_HEALTH_TIMEOUT_MS, runHealthChecks, type HealthChecker } from "./health";
+import { emailRoutes, type EmailWebhookDeps } from "./email";
 import { ingestRoutes, type IngestDeps } from "./ingest";
 import { webhookRoutes, type WebhookDeps } from "./webhooks";
 
@@ -18,6 +19,8 @@ export interface BuildServerOptions {
   ingest?: IngestDeps;
   /** One `/webhooks/<channel>` endpoint each. */
   webhooks?: readonly WebhookDeps[];
+  /** `/webhooks/email/mime`, for an inbound email provider. */
+  emailWebhook?: EmailWebhookDeps;
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
@@ -47,6 +50,8 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   const { ingest } = options;
   if (ingest) void app.register((scope) => ingestRoutes(scope, ingest), { prefix: "/v1" });
+  const { emailWebhook } = options;
+  if (emailWebhook) void app.register((scope) => emailRoutes(scope, emailWebhook), { prefix: "/webhooks" });
   for (const webhook of options.webhooks ?? []) {
     void app.register((scope) => webhookRoutes(scope, webhook), { prefix: "/webhooks" });
   }

@@ -1,5 +1,5 @@
 /** Downloads the files of a channel message, makes them safe and stores them (R3). */
-import type { ChannelAdapter } from "@antibug/channels";
+import type { ChannelSender } from "@antibug/channels";
 import type { SystemProfile } from "@antibug/core";
 import type { LoadedReport, Store } from "@antibug/db";
 import { sanitizeImages, type AttachmentStore, type TriageJob } from "@antibug/integrations";
@@ -16,7 +16,7 @@ export interface SaveFilesDeps {
 export async function saveFiles(
   loaded: LoadedReport,
   files: NonNullable<TriageJob["files"]>,
-  adapter: ChannelAdapter,
+  fetchAttachment: NonNullable<ChannelSender["fetchAttachment"]>,
   limits: SystemProfile["images"],
   deps: SaveFilesDeps,
   giveUp: boolean,
@@ -27,7 +27,7 @@ export async function saveFiles(
   for (const file of files) {
     if (loaded.sourceIds.includes(file.id)) continue;
     try {
-      inputs.push(await adapter.fetchAttachment(file, limits.maxBytes));
+      inputs.push(await fetchAttachment(file, limits.maxBytes));
       ids.push(file.id);
     } catch (error) {
       if (!giveUp) return false;

@@ -18,10 +18,18 @@ export function createOutboxWorker({ connection, store, channels, log }: OutboxW
     OUTBOX_QUEUE,
     async (job) => {
       const { reportId, kind, text } = job.data;
-      const channel = job.data.channel ?? (await store.loadReport(reportId))?.report.channel;
+      const report = job.data.channel ? undefined : (await store.loadReport(reportId))?.report;
+      const channel = job.data.channel ?? report?.channel;
       const adapter = channel && channels.get(channel.kind);
       if (!channel || !adapter) return;
-      await adapter.reply(channel, { kind, text });
+      // Email is answered to the sender, with the subject it had.
+      const subject = report && /^Subject: (.*)$/m.exec(report.originalText.split("\n", 1)[0]!)?.[1];
+      await adapter.reply(channel, {
+        kind,
+        text,
+        ...(report ? { recipient: report.reporter.externalId } : {}),
+        ...(subject ? { subject } : {}),
+      });
       log("info", "message sent", { reportId, kind });
     },
     { connection, prefix: QUEUE_PREFIX, concurrency: 4 },

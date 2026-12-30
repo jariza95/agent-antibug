@@ -7,6 +7,7 @@ import {
   loadServiceConfig,
   tlsWarnings,
   TriageQueue,
+  underLimit,
   withSecretFiles,
 } from "@antibug/integrations";
 import { SlackAdapter } from "@antibug/channels";
@@ -40,7 +41,31 @@ const store = createStore(pool, config.ANTIBUG_DATA_KEY);
 const signingSecret = env["SLACK_SIGNING_SECRET"];
 const slackChannels = (env["SLACK_CHANNELS"] ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 
+// Email reaches the API only through a provider's webhook; the worker reads mailboxes.
+const signingKey = env["MAILGUN_SIGNING_KEY"];
+const emailAddress = env["EMAIL_ADDRESS"];
+const emailPerHour = Number(env["EMAIL_MAX_PER_HOUR"]) || 10;
+
 const app = buildServer({
+  ...(signingKey && emailAddress
+    ? {
+        emailWebhook: {
+          signingKey,
+          firstUse: (token: string) => underLimit(redis, `mailgun:${token}`, 1, 600),
+          intake: {
+            address: emailAddress,
+            store,
+            queue,
+            storage,
+            profile: () => {
+              const approval = readApproval(profilePath);
+              return approval.status === "approved" ? approval.profile : null;
+            },
+            allow: (sender: string) => underLimit(redis, `email:${sender}`, emailPerHour, 3600),
+          },
+        },
+      }
+    : {}),
   logger: true,
   webhooks: signingSecret
     ? [{ adapter: new SlackAdapter({ signingSecret }), store, queue, profile: () => readApproval(profilePath), channels: slackChannels }]

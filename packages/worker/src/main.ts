@@ -1,6 +1,13 @@
 import { resolve } from "node:path";
 import { pino } from "pino";
-import { channelRegistry, SlackAdapter } from "@antibug/channels";
+import {
+  channelRegistry,
+  EmailSender,
+  ImapEmailSource,
+  receiveEmail,
+  SlackAdapter,
+  type ChannelSender,
+} from "@antibug/channels";
 import { loggerOptions } from "@antibug/core";
 import { createPool, createStore, migrate } from "@antibug/db";
 import { createDecisionEngine } from "@antibug/decider";
@@ -13,6 +20,8 @@ import {
   createObservabilityProvider,
   createPiiScrubber,
   createRedis,
+  isRemoteMail,
+  underLimit,
   loadServiceConfig,
   tlsWarnings,
   TriageQueue,
@@ -44,7 +53,16 @@ for (const warning of [...tlsWarnings(config), ...(redisWarning ? [redisWarning]
 const store = createStore(pool, config.ANTIBUG_DATA_KEY);
 const queue = new TriageQueue(redis);
 const botToken = env["SLACK_BOT_TOKEN"];
-const channels = channelRegistry(botToken ? [new SlackAdapter({ botToken })] : []);
+const emailAddress = env["EMAIL_ADDRESS"];
+const smtpUrl = env["SMTP_URL"];
+const imapUrl = env["IMAP_URL"];
+if ((smtpUrl || imapUrl) && !emailAddress) throw new Error("set EMAIL_ADDRESS together with SMTP_URL or IMAP_URL");
+const senders: ChannelSender[] = botToken ? [new SlackAdapter({ botToken })] : [];
+if (smtpUrl && emailAddress) {
+  senders.push(new EmailSender({ smtpUrl, address: emailAddress, requireTls: isRemoteMail(smtpUrl) }));
+}
+if (imapUrl && !smtpUrl) logger.warn("SMTP_URL is not set: email reports get no replies");
+const channels = channelRegistry(senders);
 if (env["SLACK_SIGNING_SECRET"] && !botToken) logger.warn("SLACK_BOT_TOKEN is not set: Slack reports get no files and no replies");
 const observability = createObservabilityProvider(env);
 if (!observability) logger.warn("Sentry is not configured: priorities do not use production errors");
@@ -82,12 +100,38 @@ const incidentWorkers = await createIncidentWorkers({
   profile: () => requireApprovedProfile(profilePath),
   deps: { store, queue, channels, tracker, log: (level, message, fields = {}) => logger[level](fields, message) },
 });
+let mailbox: ImapEmailSource | undefined;
+if (imapUrl && emailAddress) {
+  const perHour = Number(env["EMAIL_MAX_PER_HOUR"]) || 10;
+  const intake = {
+    address: emailAddress,
+    store,
+    queue,
+    storage,
+    profile: () => {
+      try {
+        return requireApprovedProfile(profilePath);
+      } catch {
+        return null;
+      }
+    },
+    allow: (sender: string) => underLimit(redis, `email:${sender}`, perHour, 3600),
+  };
+  mailbox = new ImapEmailSource({
+    url: imapUrl,
+    requireTls: isRemoteMail(imapUrl),
+    pollMs: (Number(env["EMAIL_POLL_SECONDS"]) || 30) * 1000,
+    receive: (raw) => receiveEmail(raw, intake),
+    log: (level, message, fields = {}) => logger[level](fields, message),
+  });
+  mailbox.start();
+}
 logger.info("worker waiting for reports");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     // Lets the report being processed finish.
-    void Promise.all([worker.close(), outbox.close(), incidentWorkers.close()])
+    void Promise.all([worker.close(), outbox.close(), incidentWorkers.close(), mailbox?.stop()])
       .then(() => queue.close())
       .then(() => Promise.all([pool.end(), redis.quit()]))
       .finally(() => process.exit(0));

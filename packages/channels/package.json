@@ -12,7 +12,12 @@
     },
     "dependencies": {
         "@antibug/core": "workspace:*",
+        "@antibug/db": "workspace:*",
+        "@antibug/integrations": "workspace:*",
         "@slack/web-api": "8.10.0",
+        "imapflow": "2.15.3",
+        "mailparser": "3.15.17",
+        "nodemailer": "11.4.1",
         "zod": "4.6.7"
     }
 }
