@@ -18,6 +18,7 @@ import {
   createAttachmentStore,
   createIssueTracker,
   createObservabilityProvider,
+  createImageRedactor,
   createPiiScrubber,
   createRedis,
   isRemoteMail,
@@ -78,6 +79,7 @@ const worker = createTriageWorker({
     llmModel: env["LLM_CHAT_MODEL"] ? `antibug-chat (${env["LLM_CHAT_MODEL"]})` : "antibug-chat",
     triage: {
       model: createChatModel(env),
+      redact: createImageRedactor(createPiiScrubber(env)),
       decider: createDecisionEngine(env, (message) => logger.warn(message)),
       pii: createPiiScrubber(env),
       vision: (alias) => createLlm(alias, env),

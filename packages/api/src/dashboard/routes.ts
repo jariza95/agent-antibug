@@ -247,7 +247,7 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
     return target;
   });
 
-  // Screenshots are not redacted, so they are for the same roles as the original text. They are
+  // The stored screenshots are not redacted, so they are for the same roles as the original text. They are
   // served from here: the bucket is private and, when bundled, not reachable from a browser.
   app.get<{ Params: { id: string } }>("/attachments/:id", { preHandler: require("triager") }, async (request, reply) => {
     const found = UUID.test(request.params.id) ? await deps.store.findAttachment(request.params.id) : null;

@@ -110,7 +110,7 @@ function setup(options: Options = {}) {
     triage: {
       model: new FakeLlm(() => EXTRACTION),
       decider: options.decider ?? new FakeDecisionEngine(completeness(0.9)),
-      pii: options.pii ?? working,
+      redact: async (data: Uint8Array) => Buffer.from(data), pii: options.pii ?? working,
     },
   };
   const run = (attempt = 1, job: Partial<TriageJob> = {}) => processReport({ reportId: "r1", ...job }, attempt, profile, deps);

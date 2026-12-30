@@ -21,7 +21,7 @@ import {
   type ProfileChanges,
 } from "@antibug/eval";
 import { feedbackRows, readFeedback } from "./feedback";
-import { createPiiScrubber } from "@antibug/integrations";
+import { createImageRedactor, createPiiScrubber } from "@antibug/integrations";
 import { createChatModel, createEmbedder, createLlm } from "@antibug/pipeline";
 import { loadEnvFile } from "./env";
 import { resolveFile } from "./files";
@@ -132,6 +132,7 @@ export function addEvalCommand(program: Command, io: CliIo, deps?: EvalDeps): vo
           ...(profile.images.allowExternalLlm ? { vision: createLlm("antibug-vision") } : {}),
           deciders: decidersFor(options.models, process.env, (message) => io.err(`${message}\n`)),
           pii: createPiiScrubber(),
+          redact: createImageRedactor(createPiiScrubber()),
           ...(options.dedup ? { embed: createEmbedder() } : {}),
         };
       } catch (error) {

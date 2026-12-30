@@ -24,7 +24,7 @@ const deps: EvalDeps = {
     errorMessages: [],
   })),
   deciders: { fake: new FakeDecisionEngine() },
-  pii: { anonymize: async (text) => ({ text, entities: [] }) },
+  redact: async (data: Uint8Array) => Buffer.from(data), pii: { anonymize: async (text) => ({ text, entities: [] }) },
   embed: async () => [1, 0],
 };
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { Model, ModelStreamEvent } from "@strands-agents/sdk";
 import type { BugReport, SystemProfile } from "@antibug/core";
 import type { Answer, DecisionEngine, DecisionResponse } from "@antibug/decider";
-import { sanitizeImages, type PiiScrubber } from "@antibug/integrations";
+import { sanitizeImages, type ImageRedactor, type PiiScrubber } from "@antibug/integrations";
 import { runTriage } from "@antibug/pipeline";
 import { CachedEngine, CachedModel, JsonlCache, throttle, type Calls } from "./cache";
 import type { DatasetRow } from "./dataset";
@@ -42,6 +42,7 @@ export interface EvalDeps {
   /** One per Decider model to compare (R16.5). */
   deciders: Record<string, DecisionEngine>;
   pii: PiiScrubber;
+  redact: ImageRedactor;
   /** Needed to measure deduplication. */
   embed?: (text: string) => Promise<number[]>;
 }
@@ -109,7 +110,7 @@ export async function runEvaluation(options: RunOptions): Promise<RunResult> {
         decider: { ...profile.decider, input: config.input },
         images: { ...profile.images, sendToDecider: config.sendImages },
       },
-      { model: cached(deps.llm), decider: engine, pii: deps.pii, ...(deps.vision ? { vision: () => cached(deps.vision!) } : {}) },
+      { model: cached(deps.llm), decider: engine, pii: deps.pii, redact: deps.redact, ...(deps.vision ? { vision: () => cached(deps.vision!) } : {}) },
       data,
     );
     const { flags } = outcome.report;

@@ -61,7 +61,7 @@ function options(overrides: Partial<RunOptions> = {}) {
     datasetDir,
     profile,
     inputs: ["translated"],
-    deps: { llm: model, vision: model, deciders: { fake: decider }, pii },
+    deps: { llm: model, vision: model, deciders: { fake: decider }, pii, redact: async (data: Uint8Array) => Buffer.from(data) },
     cacheDir: cacheDir(),
     ...overrides,
   };

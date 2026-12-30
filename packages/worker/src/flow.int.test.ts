@@ -140,7 +140,7 @@ beforeAll(async () => {
         model: llm(),
         decider,
         vision: () => llm(),
-        pii: {
+        redact: async (data: Uint8Array) => Buffer.from(data), pii: {
           anonymize: async (text) => {
             if (broken.presidio) throw new PiiUnavailableError("connection refused");
             return { text: text.replace(/\S+@\S+\.\w+/g, "<EMAIL_ADDRESS>"), entities: [] };

@@ -40,6 +40,7 @@ flowchart LR
 | Decider client and `agent-antibug classify` | Done |
 | Personal data removal, translation, extraction and `agent-antibug triage` | Done |
 | Screenshot processing: validation, sanitizing, vision and private storage | Done |
+| Personal data covered in screenshots before any model reads them | Done |
 | Urgency from P0 to P4, with an explanation | Done |
 | Full evaluation and calibration | Pending |
 | Persistence, report API and worker | Done |
@@ -109,7 +110,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml -
 pnpm agent-antibug classify "Checkout returns 500" --profile examples/demo-shop/system-profile.yaml
 ```
 
-It prints the likely layer and service with their probabilities, plus severity, frustration and whether the report is complete and blocking. Add `--image screenshot.png` to include a screenshot. Set `DECIDER_URL` to use a Decider elsewhere.
+It prints the likely layer and service with their probabilities, plus severity, frustration and whether the report is complete and blocking. Add `--image screenshot.png` to include a screenshot. Set `DECIDER_URL` to use a Decider elsewhere. `classify` is for trying the model: unlike `triage`, it sends the text and the images as you give them, with personal data included.
 
 ## Triage a report
 
@@ -149,7 +150,11 @@ Weights, cutoffs and `serverOutageConfidence` are under `urgency` in the profile
 
 Only PNG, JPEG and WebP are accepted, judged by their content. Each image is re-encoded, which removes EXIF data such as the location, and resized. The limits are set under `images` in the profile.
 
-> **The picture itself is not redacted.** Personal data is removed from the text the vision model reads in it, but the vision model receives the image as it is. For that reason `images.allowExternalLlm` is `false` by default: the vision step is skipped unless `images.localVisionModel` names a model of your own. Set it to `true` only if your screenshots may leave your machine.
+> **Personal data is covered in the picture before a model sees it.** Antibug reads the text of the screenshot with Tesseract on your machine (Spanish, English, Portuguese and French, with nothing downloaded), finds personal data and secrets in it with Presidio, and paints black boxes over them. The vision model and the Decider only get that copy. If a picture cannot be checked, no model gets it.
+>
+> This only covers text that the OCR reads and Presidio recognizes. Faces, photos, postal addresses, handwriting and hard-to-read text stay as they are. For that reason `images.allowExternalLlm` is still `false` by default: the vision step is skipped unless `images.localVisionModel` names a model of your own. Set it to `true` if that risk is acceptable for your screenshots.
+>
+> The stored screenshot is the original, which only `triager` and `admin` can see in the dashboard.
 
 ## Evaluate accuracy
 
@@ -303,7 +308,7 @@ With a database reachable from your machine, `pnpm agent-antibug user create you
 | Role | Can |
 |---|---|
 | `viewer` | See incidents, the English text without personal data, decisions and history. |
-| `triager` | Also see the original text, the reporter and the screenshots (which are not redacted), correct incidents, use the review queue and retry failed reports. |
+| `triager` | Also see the original text, the reporter and the screenshots (the originals, without redaction), correct incidents, use the review queue and retry failed reports. |
 | `admin` | The same as `triager` for now. |
 
 Passwords are stored with Argon2id, sessions last 8 hours, forms carry a CSRF token and logins are rate limited. Outside `localhost` the session cookie is only sent over HTTPS, so put the dashboard behind a TLS proxy. Every view of an incident with its original text is recorded in the audit log.

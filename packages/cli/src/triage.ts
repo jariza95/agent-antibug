@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Command } from "commander";
 import type { BugReport } from "@antibug/core";
 import { createDecisionEngine } from "@antibug/decider";
-import { createObservabilityProvider, createPiiScrubber } from "@antibug/integrations";
+import { createImageRedactor, createObservabilityProvider, createPiiScrubber } from "@antibug/integrations";
 import { createChatModel, createLlm, runTriage, type TriageDeps } from "@antibug/pipeline";
 import { loadEnvFile } from "./env";
 import { collect, loadImages, rejections } from "./images";
@@ -46,6 +46,7 @@ export function addTriageCommand(program: Command, io: CliIo, deps?: TriageDeps)
             model: createChatModel(),
             decider: createDecisionEngine(process.env, (message) => io.err(`${message}\n`)),
             pii: createPiiScrubber(),
+            redact: createImageRedactor(createPiiScrubber()),
             vision: (alias) => createLlm(alias),
             ...(observability ? { observability } : {}),
             log: (node, message) => io.err(`${node}: ${message}\n`),

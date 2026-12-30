@@ -234,3 +234,17 @@ Two checks on English synthetic reports of the calibration block, with `gemini-e
 | Above 0.5 | 12 of 12 | 0 of 12 |
 
 `thresholds.dedup` went from 0.8 to 0.5: at 0.8 duplicates would almost never have been joined. `agent-antibug eval --dedup` measures precision and recall of the whole process. In a first run of the whole system, the same bug reported in Spanish and in English became one incident; the Decider answered 0.58, so the margin over 0.5 can be small.
+
+## 12. Redacting screenshots (Task 21, 2026-12-30)
+
+Two options were considered. The Presidio image redactor container runs Tesseract with its own English analyzer, so using the multilingual name model and the secret patterns would have meant building a second large image. Tesseract.js (WebAssembly) in the worker, with the analyzer already in use, needs no new service and about 40 MB of npm packages.
+
+With Tesseract.js 7, the four languages at once and the picture enlarged up to 3 times:
+
+| Test | Result |
+|---|---|
+| 12 rendered screens with names, emails, a card, phones, an IBAN, an IP address, a token, an API key and a password, in es, en, fr and pt, light and dark, 14 and 24 px | None of the planted values was read by OCR after redaction. |
+| The 33 screenshots of the dataset | The emails and card numbers shown were covered. No error message or other interface text was covered. |
+| Time per picture (laptop CPU, outside Docker) | 1 to 2 seconds. |
+
+These are clean, rendered screenshots. Photos of a screen, handwriting, decorative fonts and very small text were not tried, and the OCR can miss them. Faces are never covered. For that reason `images.allowExternalLlm` stays `false` by default.

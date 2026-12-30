@@ -133,7 +133,7 @@ const ImagesSchema = z.strictObject({
   maxBytes: positiveInt.default(10_485_760),
   maxCount: positiveInt.default(5),
   maxDimension: positiveInt.default(2048),
-  /** Off by default: screenshots are sent as they are, personal data in the picture included. */
+  /** Off by default: personal data is covered first, but the OCR can miss text and faces stay. */
   allowExternalLlm: z.boolean().default(false),
   localVisionModel: nonEmpty.optional(),
   sendToDecider: z.boolean().default(true),

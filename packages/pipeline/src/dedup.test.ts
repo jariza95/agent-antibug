@@ -82,7 +82,7 @@ function run(dedup: DedupDeps, probabilities: Record<string, number>) {
       model: new FakeLlm(() => EXTRACTION),
       // A minor and, by the answers of the fake, incomplete report.
       decider: new FakeDecisionEngine(sameBug(probabilities)),
-      pii: { anonymize: async (text) => ({ text, entities: [] }) },
+      redact: async (data: Uint8Array) => Buffer.from(data), pii: { anonymize: async (text) => ({ text, entities: [] }) },
       dedup,
       log,
     },

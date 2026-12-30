@@ -31,7 +31,7 @@ async function triage(pii: PiiScrubber, extra: string[] = []) {
   addTriageCommand(
     program,
     { out: (t) => (out += t), err: (t) => (err += t) },
-    { model, decider: new FakeDecisionEngine(), pii, vision },
+    { model, decider: new FakeDecisionEngine(), pii, vision, redact: async (data: Uint8Array) => Buffer.from(data) },
   );
   const code = await program
     .parseAsync(["node", "x", "triage", "El botón de pagar no hace nada", "--profile", profile, ...extra])

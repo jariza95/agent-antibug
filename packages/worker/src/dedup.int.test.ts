@@ -96,7 +96,7 @@ beforeAll(async () => {
         triage: {
           model: llm,
           decider,
-          pii: { anonymize: async (text) => ({ text, entities: [] }) },
+          redact: async (data: Uint8Array) => Buffer.from(data), pii: { anonymize: async (text) => ({ text, entities: [] }) },
           dedup: { embed, candidates: (embedding, options) => store.findSimilarIncidents(embedding, options) },
         },
       },

@@ -59,14 +59,26 @@ const report = (originalText: string): BugReport => ({
   flags: [],
 });
 
-async function run(options: { text?: string; screen?: FakeReply; profile?: SystemProfile; pii?: PiiScrubber; noVision?: boolean } = {}) {
+/** Stands for the copy with its personal data covered. */
+const COVERED = Buffer.from([9, 9, 9]);
+
+interface Options {
+  text?: string;
+  screen?: FakeReply;
+  profile?: SystemProfile;
+  pii?: PiiScrubber;
+  noVision?: boolean;
+  redact?: TriageDeps["redact"];
+}
+
+async function run(options: Options = {}) {
   const model = new FakeLlm(({ system }) =>
     system.startsWith("Identify") ? { language: "en" } : system.startsWith("Translate") ? "It does not work" : EXTRACTION,
   );
   const visionModel = new FakeLlm(() => options.screen ?? SCREEN);
   const vision = vi.fn(() => visionModel);
   const decider = new FakeDecisionEngine();
-  const deps: TriageDeps = { model, decider, pii: options.pii ?? pii, ...(options.noVision ? {} : { vision }) };
+  const deps: TriageDeps = { model, decider, redact: options.redact ?? (async () => COVERED), pii: options.pii ?? pii, ...(options.noVision ? {} : { vision }) };
   const outcome = await runTriage(report(options.text ?? "it does not work"), options.profile ?? profile, deps, images);
   return { ...outcome, model, visionModel, vision, decider };
 }
@@ -87,8 +99,29 @@ describe("screenshots in the triage graph", () => {
     expect(extraction.input).toContain("Error messages: Error 500: Internal server error");
     const sent = result.decider.requests[0]!;
     expect(sent.state).toMatchObject({ user_report: { screenshot_analysis: expect.stringContaining("Screenshot 1") } });
-    expect(sent.images).toEqual([{ mime: "image/png", data: images.get("a1") }]);
+    expect(sent.images).toEqual([{ mime: "image/png", data: COVERED }]);
     expect(result.report.flags).toEqual([]);
+  });
+
+  it("gives no model a picture that could not be redacted", async () => {
+    const result = await run({ redact: async () => Promise.reject(new Error("OCR failed")) });
+    expect(result.visionModel.calls).toHaveLength(0);
+    expect(result.decider.requests[0]!.images).toBeUndefined();
+    expect(result.report.flags).toEqual(["vision_skipped"]);
+    expect(result.classification).not.toBeNull();
+  });
+
+  it("holds the report if Presidio fails while redacting", async () => {
+    const result = await run({ redact: async () => Promise.reject(new PiiUnavailableError("down")) });
+    expect(result.report.flags).toEqual(["pii_unavailable"]);
+    expect(result.visionModel.calls).toHaveLength(0);
+    expect(result.decider.requests).toHaveLength(0);
+  });
+
+  it("does not redact pictures that no model will read", async () => {
+    const redact = vi.fn(async () => COVERED);
+    await run({ redact, profile: withImages({ allowExternalLlm: false, sendToDecider: false }) });
+    expect(redact).not.toHaveBeenCalled();
   });
 
   it("removes personal data read in the image before anything else sees it", async () => {

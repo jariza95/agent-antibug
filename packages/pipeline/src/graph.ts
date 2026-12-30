@@ -1,4 +1,4 @@
-/** Triage Strands Graph: `normalize → pii_original → language → vision → pii_vision → extract → classify → dedup → urgency → route` (design.md §3.10). */
+/** Triage Strands Graph: `normalize → pii_original → language → redact → vision → pii_vision → extract → classify → dedup → urgency → route` (design.md §3.10). */
 import { TextBlock, type InvocationState, type Model } from "@strands-agents/sdk";
 import { Graph, Node, Status, type MultiAgentState, type NodeResultUpdate } from "@strands-agents/sdk/multiagent";
 import {
@@ -20,7 +20,7 @@ import {
   type VisionAnalysis,
 } from "@antibug/core";
 import type { DecisionEngine } from "@antibug/decider";
-import type { ObservabilityProvider, PiiScrubber } from "@antibug/integrations";
+import { PiiUnavailableError, type ImageRedactor, type ObservabilityProvider, type PiiScrubber } from "@antibug/integrations";
 import { classify, unclassified, type ReportForState } from "./classify";
 import { confirmDuplicate, embeddingText, type DedupDeps, type Duplicate } from "./dedup";
 import { candidateServices, evidenceForState, lookUp } from "./evidence";
@@ -32,6 +32,8 @@ export interface TriageDeps {
   model: Model;
   decider: DecisionEngine;
   pii: PiiScrubber;
+  /** Covers the personal data in screenshots. No image reaches a model without going through it. */
+  redact: ImageRedactor;
   /** A vision model by its LiteLLM alias. Without it, screenshots are not read. */
   vision?: (alias: string) => Model;
   /** Production errors (R10). */
@@ -69,7 +71,10 @@ interface Context extends TriageOutcome {
   deps: TriageDeps;
   conversation: Conversation;
   text: string;
-  /** Sanitized bytes of the accepted attachments, by attachment id. */
+  /**
+   * Sanitized bytes of the accepted attachments, by attachment id. After the `redact` step, only
+   * the pictures with their personal data covered.
+   */
   images: ReadonlyMap<string, Uint8Array>;
   /** Text without personal data. Only this may leave the machine. */
   sanitized?: string;
@@ -139,13 +144,41 @@ const language: Step = async (context) => {
 const accepted = (report: BugReport): AcceptedAttachment[] =>
   report.attachments.filter((a): a is AcceptedAttachment => a.status === "accepted");
 
+/** Which model may read screenshots. Without external models allowed, only the configured local one (R3.6). */
+const visionAlias = (profile: SystemProfile) =>
+  profile.images.allowExternalLlm ? "antibug-vision" : profile.images.localVisionModel;
+
+/** Everything that reads a screenshot after this gets the redacted copy, never the original. */
+const redact: Step = async (context) => {
+  const { sanitized, report, profile, deps, images } = context;
+  const redacted = new Map<string, Uint8Array>();
+  context.images = redacted;
+  const reads = profile.images.sendToDecider || (visionAlias(profile) !== undefined && deps.vision !== undefined);
+  if (sanitized === undefined || !reads) return;
+  for (const attachment of accepted(report)) {
+    const data = images.get(attachment.id);
+    if (!data) continue;
+    try {
+      redacted.set(attachment.id, await deps.redact(data));
+    } catch (error) {
+      if (error instanceof PiiUnavailableError) {
+        // Like the text: the report waits and is tried again (R17.4).
+        flag(context, "pii_unavailable", "redact", error);
+        delete context.sanitized;
+        return;
+      }
+      // This picture could not be checked, so no model gets it.
+      flag(context, "vision_skipped", "redact", error);
+    }
+  }
+};
+
 const vision: Step = async (context) => {
   const { sanitized, report, profile, deps, images } = context;
   const attachments = accepted(report);
   // With Presidio unavailable the report waits: nothing of it is sent anywhere.
   if (sanitized === undefined || attachments.length === 0) return;
-  // Without external models allowed, only the configured local one may see the image (R3.6).
-  const alias = profile.images.allowExternalLlm ? "antibug-vision" : profile.images.localVisionModel;
+  const alias = visionAlias(profile);
   if (!alias || !deps.vision) {
     flag(context, "vision_skipped", "vision", "no vision model may be used");
     return;
@@ -307,6 +340,7 @@ const STEPS: [id: string, step: Step][] = [
   ["normalize", normalize],
   ["pii_original", piiOriginal],
   ["language", language],
+  ["redact", redact],
   ["vision", vision],
   ["pii_vision", piiVision],
   ["extract", extract],

@@ -53,7 +53,7 @@ async function run(findEvidence?: (query: EvidenceQuery) => Promise<Observabilit
       errorMessages: [],
     })),
     decider,
-    pii: { anonymize: async (text) => ({ text: text.replace(/\S+@\S+\.\w+/g, "<EMAIL_ADDRESS>"), entities: [] }) },
+    redact: async (data: Uint8Array) => Buffer.from(data), pii: { anonymize: async (text) => ({ text: text.replace(/\S+@\S+\.\w+/g, "<EMAIL_ADDRESS>"), entities: [] }) },
     log,
     ...(observability ? { observability } : {}),
   });

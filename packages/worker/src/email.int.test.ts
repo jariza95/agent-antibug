@@ -111,7 +111,7 @@ beforeAll(async () => {
         queue,
         channels,
         llmModel: "test-llm",
-        triage: { model: llm, decider, vision: () => llm, pii: { anonymize: async (text) => ({ text, entities: [] }) } },
+        triage: { model: llm, decider, vision: () => llm, redact: async (data: Uint8Array) => Buffer.from(data), pii: { anonymize: async (text) => ({ text, entities: [] }) } },
       },
       log,
     }),

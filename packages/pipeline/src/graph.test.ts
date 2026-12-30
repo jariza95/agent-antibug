@@ -57,7 +57,7 @@ const run = (
 ) => {
   const model = options.model ?? llm();
   const decider = options.decider ?? new FakeDecisionEngine();
-  return runTriage(report(text), options.profile ?? profile, { model, decider, pii: options.scrubber ?? pii }).then(
+  return runTriage(report(text), options.profile ?? profile, { model, decider, redact: async (data: Uint8Array) => Buffer.from(data), pii: options.scrubber ?? pii }).then(
     (outcome) => ({ ...outcome, model, decider: decider as FakeDecisionEngine }),
   );
 };
