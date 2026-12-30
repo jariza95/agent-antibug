@@ -15,6 +15,7 @@
   <% if (it.session) { %>
   <nav>
     <a href="/">Incidents</a>
+    <a href="/metrics">Metrics</a>
     <% if (it.atLeast(it.session.role, "triager")) { %>
     <a href="/review">Review queue</a>
     <a href="/dead">Failed reports</a>

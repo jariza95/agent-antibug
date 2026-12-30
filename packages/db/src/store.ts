@@ -16,6 +16,7 @@ import {
   type RoutingDecision,
   type UrgencyResult,
   type VisionAnalysis,
+  withManualPriority,
 } from "@antibug/core";
 import type { FieldCipher } from "./crypto";
 import {
@@ -123,6 +124,12 @@ export interface PendingReport {
   errorMessages: string[];
 }
 
+/** A correction by a person that is not yet on the issue. */
+export interface PendingCorrection {
+  correctionId: string;
+  changes: string[];
+}
+
 /** An incident as the actions that follow its creation need it. */
 export interface IncidentActions extends IssueInput {
   /** The first report, whose channel receives nothing from this. */
@@ -130,6 +137,7 @@ export interface IncidentActions extends IssueInput {
   paged: boolean;
   issue: { repo: string; number: number } | null;
   pending: PendingReport[];
+  corrections: PendingCorrection[];
 }
 
 export interface IncidentView {
@@ -395,11 +403,12 @@ export class Store {
         : [];
       if (open && urgency && route) {
         incidentId = open.id;
+        const next = withManualPriority(urgency, (open.urgency as UrgencyResult | null)?.setByPerson);
         await tx
           .update(incidents)
           .set({
-            priority: urgency.priority,
-            urgency,
+            priority: next.priority,
+            urgency: next,
             route: stricterRoute(open.route as RoutingDecision, route),
             needsReview: open.needsReview || record.needsReview,
             reportCount: open.reportCount + 1,
@@ -413,7 +422,7 @@ export class Store {
           incidentId,
           type: "report_joined",
           before: { priority: open.priority },
-          after: { priority: urgency.priority, reportId: report.id },
+          after: { priority: next.priority, reportId: report.id },
           actor: "system",
         });
       } else if (classification && urgency && record.status === "triaged") {
@@ -625,9 +634,10 @@ export class Store {
     const reportsIn = (type: string) =>
       new Set(events.filter((e) => e.type === type).map((e) => (e.after as { reportId: string }).reportId));
     const joined = reportsIn("report_joined");
+    const corrections = events.filter((e) => e.type === "corrected").map((e) => e.after as PendingCorrection);
     const commented = reportsIn("issue_commented");
     // The first report of the incident is the one that did not join it.
-    const triage = triages.find((t) => !joined.has(t.reportId));
+    const triage = triages.find((t) => !joined.has(t.reportId)) ?? triages[0];
     if (!triage) return null;
     const files = await this.db.select().from(attachments).where(eq(attachments.reportId, triage.reportId)).orderBy(asc(attachments.position));
     return {
@@ -647,6 +657,7 @@ export class Store {
       needsReview: row.needsReview,
       paged: events.some((e) => e.type === "paged"),
       issue: row.githubRepo && row.githubIssue !== null ? { repo: row.githubRepo, number: row.githubIssue } : null,
+      corrections: corrections.filter((c) => !commented.has(c.correctionId)),
       pending: triages
         .filter((t) => joined.has(t.reportId) && !commented.has(t.reportId))
         .map((t) => {

@@ -51,7 +51,8 @@ flowchart LR
 | Production errors from Sentry | Done; not yet tried against real Sentry |
 | Fix agent and knowledge base | Pending |
 | Dashboard: incidents, review queue and failed reports | Done |
-| Corrections, metrics and first published release | Pending |
+| Corrections, metrics and evaluation from feedback | Done |
+| First published release | Pending |
 
 The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
 
@@ -166,6 +167,7 @@ pnpm agent-antibug eval --profile examples/demo-shop/system-profile.yaml --limit
 | `--only-images --compare-images` | Measures the reports with screenshots, with and without sending the image to the Decider. |
 | `--models name=url,...` | Compares Decider models, one server each. |
 | `--dedup` | Also groups the reports as they would arrive and measures precision and recall against their `dup_group`. |
+| `--from-feedback` | Adds the reports of the incidents a person [corrected or confirmed](#corrections) in the dashboard, scoring only the layer and service they checked. Needs `DATABASE_URL` and `ANTIBUG_DATA_KEY`. |
 | `--target-precision 0.9` | Precision the suggested thresholds must reach. |
 | `--write` | Writes the suggested `thresholds` (and `decider.input`) in the profile, which then has to be approved again. |
 
@@ -247,7 +249,7 @@ Every incident becomes an issue in the repository of its service, labeled `antib
 - Owners that are users (`@ana`) are assigned. Teams (`@org/team`) are only mentioned, since GitHub cannot assign them.
 - If GitHub fails, the incident waits as `sync_pending` and is tried again every 10 minutes. Rate limits are respected.
 - An alert names the owners by their GitHub handle; it does not mention them in Slack.
-- The issue links to `<project.dashboardUrl>/incidents/<id>`. The dashboard does not exist yet.
+- The issue links to `<project.dashboardUrl>/incidents/<id>`, the incident's page in the [dashboard](#dashboard).
 
 ## Email
 
@@ -275,7 +277,7 @@ When a report joins:
 - The issue gets a comment and its `priority:` label is updated, without touching the other labels.
 - A Slack reporter is told that the problem was already reported, and is not asked questions about it.
 
-If the embedding or the Decider fails, the report opens its own incident. Splitting and merging incidents by hand will come with the dashboard.
+If the embedding or the Decider fails, the report opens its own incident. A person can [split or merge incidents](#corrections) in the dashboard.
 
 ## Production errors
 
@@ -301,10 +303,27 @@ With a database reachable from your machine, `pnpm agent-antibug user create you
 | Role | Can |
 |---|---|
 | `viewer` | See incidents, the English text without personal data, decisions and history. |
-| `triager` | Also see the original text, the reporter and the screenshots (which are not redacted), use the review queue and retry failed reports. |
+| `triager` | Also see the original text, the reporter and the screenshots (which are not redacted), correct incidents, use the review queue and retry failed reports. |
 | `admin` | The same as `triager` for now. |
 
 Passwords are stored with Argon2id, sessions last 8 hours, forms carry a CSRF token and logins are rate limited. Outside `localhost` the session cookie is only sent over HTTPS, so put the dashboard behind a TLS proxy. Every view of an incident with its original text is recorded in the audit log.
+
+### Corrections
+
+On the page of an incident, a `triager` can:
+
+- **Change the layer, service or priority.** Urgency and route are computed again, and a route never becomes less strict. A priority set by hand stays, also when more reports join, until someone changes it; the incident still shows what the formula says.
+- **Confirm** that the layer and service are right.
+- **Split** a report into an incident of its own, when it is a different bug.
+- **Merge** an incident into another, when both are the same bug.
+
+Each correction is kept next to what Antibug had decided. The GitHub issue gets a comment and its `layer:`, `service:` and `priority:` labels are updated. The issue stays in the repository where it was opened, and the issue of a merged incident is not closed for you.
+
+### Metrics
+
+The Metrics page shows the average triage time, how often the layer and service were right among those people corrected or confirmed, and the number of incidents and reports by service, layer, language and channel. The precision only covers what somebody checked, so it leans low if people mostly open the incidents that look wrong.
+
+To measure the pipeline again with those labels, run [`eval --from-feedback`](#evaluate-accuracy). It reads the English text without personal data.
 
 ## Choose your model
 

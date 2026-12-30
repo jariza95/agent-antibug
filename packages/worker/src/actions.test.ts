@@ -40,6 +40,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
     paged: false,
     issue: null,
     pending: [],
+    corrections: [],
     ...options.incident,
   };
   const deps: ActionDeps = {
@@ -54,7 +55,7 @@ function setup(route: Route, options: { incident?: Partial<IncidentActions>; noT
     tracker: options.noTracker
       ? null
       : {
-          updateIssue: async (ref, comment) => void updated.push(`#${ref.number} ${comment.priorityLabel} ${comment.marker}`),
+          updateIssue: async (ref, comment) => void updated.push(`#${ref.number} ${comment.labels.join(",")} ${comment.marker}`),
           upsertIssue: async (issue) => {
             opened.push(issue);
             return { repo: issue.repo, number: 5, url: "u" };
@@ -109,6 +110,16 @@ describe("runIncidentActions", () => {
     expect(opened).toEqual([]);
     expect(updated).toEqual([expect.stringMatching(/^#3 priority:P\d <!-- antibug:report:r2 -->$/)]);
     expect(recorded).toEqual(["comment r2"]);
+  });
+
+  it("puts a correction on the issue with the labels it changes", async () => {
+    const corrections = [{ correctionId: "c1", changes: ["Layer: database instead of server_outage."] }];
+    const { run, updated, recorded } = setup("human", { incident: { issue: { repo: "a/b", number: 3 }, corrections } });
+    await run();
+    expect(updated).toEqual([
+      expect.stringMatching(/^#3 layer:server_outage,service:checkout-api,priority:P\d <!-- antibug:correction:c1 -->$/),
+    ]);
+    expect(recorded).toEqual(["comment c1"]);
   });
 
   it("counts the joined reports in an issue that is only now created", async () => {

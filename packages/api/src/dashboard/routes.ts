@@ -6,15 +6,30 @@ import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
 import { Eta } from "eta";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { hashPassword, ROLES, verifyPassword, type DashboardStore, type IncidentFilters, type Role } from "@antibug/db";
+import { reassess, type ApprovalCheck, type Priority } from "@antibug/core";
+import {
+  CorrectionError,
+  hashPassword,
+  ROLES,
+  verifyPassword,
+  type Actor,
+  type Assess,
+  type CorrectionStore,
+  type DashboardStore,
+  type IncidentFilters,
+  type Role,
+} from "@antibug/db";
 import type { AttachmentStore, DeadJob } from "@antibug/integrations";
 import { SESSION_SECONDS, type Session, type SessionStore } from "./sessions";
 
 export interface DashboardDeps {
-  store: Pick<DashboardStore, "findUser" | "listIncidents" | "getIncidentDetail" | "findAttachment" | "requeue" | "audit">;
+  store: Pick<DashboardStore, "findUser" | "listIncidents" | "getIncidentDetail" | "findAttachment" | "requeue" | "audit" | "metrics">;
   sessions: SessionStore;
   storage: Pick<AttachmentStore, "get">;
-  queue: { deadJobs(): Promise<DeadJob[]>; retry(reportId: string): Promise<void> };
+  queue: { deadJobs(): Promise<DeadJob[]>; retry(reportId: string): Promise<void>; act(incidentId: string, changeId?: string): Promise<void> };
+  corrections: Pick<CorrectionStore, "correct" | "confirm" | "split" | "merge">;
+  /** Needed to recompute urgency and route after a correction. */
+  profile: () => ApprovalCheck;
   /** Whether this is at most the `max`-th time for `key` in the window. */
   limit: (key: string, max: number, windowSeconds: number) => Promise<boolean>;
   /** Show a warning: the answers of the Decider are made up. */
@@ -25,6 +40,8 @@ const COOKIE = "antibug_session";
 const LOGIN_ATTEMPTS = 10;
 const LOGIN_WINDOW_SECONDS = 900;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LAYERS = ["frontend", "backend", "database", "architecture", "infrastructure", "server_outage", "unknown"];
+const PRIORITIES = ["P0", "P1", "P2", "P3", "P4"];
 const FILTERS = ["priority", "layer", "service", "channel", "language", "route", "status"] as const;
 
 export const atLeast = (role: Role, needed: Role): boolean => ROLES.indexOf(role) >= ROLES.indexOf(needed);
@@ -159,7 +176,75 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
     const incident = UUID.test(request.params.id) ? await deps.store.getIncidentDetail(request.params.id, originals) : null;
     if (!incident) throw new HttpError(404, "incident not found");
     if (originals) await deps.store.audit(session.email, "incident.viewed", incident.id);
-    return render(reply, "incident", { incident }, session);
+    const approval = deps.profile();
+    const services = approval.status === "approved" ? approval.profile.services.map((s) => s.id) : [];
+    return render(reply, "incident", { incident, choices: { layers: LAYERS, services: [...services, "unknown"], priorities: PRIORITIES } }, session);
+  });
+
+  /** The current profile, to recompute with. */
+  function assessment(): { assess: Assess; services: string[] } {
+    const approval = deps.profile();
+    if (approval.status !== "approved") throw new HttpError(503, "there is no approved system profile");
+    const { profile } = approval;
+    return {
+      assess: (facts, forced) => reassess(facts, profile, forced as Priority | undefined),
+      services: [...profile.services.map((s) => s.id), "unknown"],
+    };
+  }
+
+  type Form = { Params: { id: string }; Body: Record<string, string | undefined> };
+  const correction = (path: string, apply: (id: string, body: Form["Body"], actor: Actor) => Promise<string>) =>
+    app.post<Form>(`/incidents/:id/${path}`, { preHandler: require("triager") }, async (request, reply) => {
+      const { id } = request.params;
+      if (!UUID.test(id)) throw new HttpError(404, "incident not found");
+      const session = sessions.get(request)!;
+      try {
+        const next = await apply(id, request.body, { userId: session.userId, email: session.email });
+        return reply.redirect(`/incidents/${next}`, 303);
+      } catch (error) {
+        if (error instanceof CorrectionError) throw new HttpError(409, error.message);
+        throw error;
+      }
+    });
+
+  correction("correct", async (id, body, actor) => {
+    const { assess, services } = assessment();
+    const choose = (value: string | undefined, allowed: string[]) => {
+      if (!value) return undefined;
+      if (!allowed.includes(value)) throw new HttpError(400, `"${value}" is not one of the choices`);
+      return value;
+    };
+    const layer = choose(body["layer"], LAYERS);
+    const serviceId = choose(body["service"], services);
+    const priority = choose(body["priority"], PRIORITIES);
+    const change = await deps.corrections.correct(
+      id,
+      { ...(layer ? { layer } : {}), ...(serviceId ? { serviceId } : {}), ...(priority ? { priority } : {}) },
+      actor,
+      assess,
+    );
+    if (change) await deps.queue.act(id, change);
+    return id;
+  });
+  correction("confirm", async (id, _body, actor) => {
+    await deps.corrections.confirm(id, actor);
+    return id;
+  });
+  correction("split", async (id, body, actor) => {
+    const reportId = body["report"] ?? "";
+    if (!UUID.test(reportId)) throw new HttpError(400, "choose a report");
+    const { incidentId, correctionId } = await deps.corrections.split(id, reportId, actor, assessment().assess);
+    await deps.queue.act(id, correctionId);
+    await deps.queue.act(incidentId);
+    return incidentId;
+  });
+  correction("merge", async (id, body, actor) => {
+    const into = (body["into"] ?? "").trim();
+    if (!UUID.test(into)) throw new HttpError(400, "give the id of the incident to merge into");
+    const { source, target } = await deps.corrections.merge(id, into, actor, assessment().assess);
+    await deps.queue.act(id, source);
+    await deps.queue.act(target, source);
+    return target;
   });
 
   // Screenshots are not redacted, so they are for the same roles as the original text. They are
@@ -170,6 +255,10 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
     const data = await deps.storage.get(found.storageKey);
     return reply.type(found.mime).send(Buffer.from(data));
   });
+
+  app.get("/metrics", { preHandler: require("viewer") }, async (request, reply) =>
+    render(reply, "metrics", { metrics: await deps.store.metrics() }, sessions.get(request)),
+  );
 
   app.get("/dead", { preHandler: require("triager") }, async (request, reply) =>
     render(reply, "dead", { jobs: await deps.queue.deadJobs() }, sessions.get(request)),

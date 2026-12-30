@@ -11,7 +11,7 @@ import {
   withSecretFiles,
 } from "@antibug/integrations";
 import { SlackAdapter } from "@antibug/channels";
-import { createDashboardStore, createPool, createStore, migrate } from "@antibug/db";
+import { createCorrectionStore, createDashboardStore, createPool, createStore, migrate } from "@antibug/db";
 import { redisSessions } from "./dashboard/sessions";
 import { parseApiKeys } from "./auth";
 import { httpChecker } from "./health";
@@ -53,6 +53,8 @@ const app = buildServer({
     sessions: redisSessions(redis),
     storage,
     queue,
+    corrections: createCorrectionStore(pool),
+    profile: () => readApproval(profilePath),
     limit: (key, max, windowSeconds) => underLimit(redis, key, max, windowSeconds),
     fakeDecider: env["DECIDER_ENGINE"] === "fake",
   },

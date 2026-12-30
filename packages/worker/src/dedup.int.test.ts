@@ -180,7 +180,7 @@ describe("reports of the same bug", () => {
     expect((after.urgency as { score: number }).score).toBeGreaterThan((before.urgency as { score: number }).score);
     expect(await count("incidents")).toBe(1);
     expect(issues).toHaveLength(1);
-    expect(comments[0]).toEqual([1, expect.objectContaining({ marker: `<!-- antibug:report:${second} -->`, priorityLabel: `priority:${after.priority}` })]);
+    expect(comments[0]).toEqual([1, expect.objectContaining({ marker: `<!-- antibug:report:${second} -->`, labels: [`priority:${after.priority}`] })]);
     // The client of the first report learns that there is another, not who sent it.
     expect(after.reportIds).toEqual([first]);
     expect(JSON.stringify(after.events)).not.toContain(second);

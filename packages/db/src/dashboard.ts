@@ -66,6 +66,28 @@ export interface IncidentDetail extends IncidentRow {
 
 const MAX_ROWS = 200;
 
+export interface Metrics {
+  triageSeconds: number | null;
+  byService: [string, number][];
+  byLayer: [string, number][];
+  byLanguage: [string, number][];
+  byChannel: [string, number][];
+  /** Checked by a person, per field: how many were already right. */
+  precision: { field: string; right: number; total: number }[];
+  pullRequests: number;
+}
+
+/** A report with what a person said about its incident, for `eval --from-feedback`. */
+export interface FeedbackReport {
+  incidentId: string;
+  /** In English and without personal data. */
+  text: string;
+  layer: string;
+  service: string;
+  /** Which of those a person checked. */
+  checked: ("layer" | "service")[];
+}
+
 export class DashboardStore {
   constructor(
     private readonly db: NodePgDatabase,
@@ -173,6 +195,56 @@ export class DashboardStore {
   async findAttachment(id: string): Promise<{ storageKey: string; mime: string } | null> {
     const [row] = await this.db.select().from(attachments).where(eq(attachments.id, id));
     return row?.storageKey && row.mime ? { storageKey: row.storageKey, mime: row.mime } : null;
+  }
+
+  async metrics(): Promise<Metrics> {
+    const pairs = async (query: SQL): Promise<[string, number][]> =>
+      ((await this.db.execute(query)).rows as { name: string | null; n: number }[]).map((r) => [r.name ?? "unknown", Number(r.n)]);
+    const [time] = (await this.db.execute(sql`SELECT avg(duration_ms) AS ms FROM triage_results`)).rows as { ms: string | null }[];
+    const labels = (await this.db.execute(sql`
+      SELECT field, count(*) FILTER (WHERE predicted = corrected) AS right_count, count(*) AS total
+      FROM feedback_labels WHERE field IN ('layer', 'service') GROUP BY field ORDER BY field`)).rows as {
+      field: string;
+      right_count: string;
+      total: string;
+    }[];
+    const [fixes] = (await this.db.execute(sql`SELECT count(*) AS n FROM fix_attempts WHERE pr_url IS NOT NULL`)).rows as { n: string }[];
+    return {
+      triageSeconds: time?.ms == null ? null : Number(time.ms) / 1000,
+      byService: await pairs(sql`SELECT service_id AS name, count(*) AS n FROM incidents WHERE status <> 'merged' GROUP BY 1 ORDER BY 2 DESC`),
+      byLayer: await pairs(sql`SELECT layer AS name, count(*) AS n FROM incidents WHERE status <> 'merged' GROUP BY 1 ORDER BY 2 DESC`),
+      byLanguage: await pairs(sql`SELECT language AS name, count(*) AS n FROM reports GROUP BY 1 ORDER BY 2 DESC`),
+      byChannel: await pairs(sql`SELECT channel_kind AS name, count(*) AS n FROM reports GROUP BY 1 ORDER BY 2 DESC`),
+      precision: labels.map((l) => ({ field: l.field, right: Number(l.right_count), total: Number(l.total) })),
+      pullRequests: Number(fixes?.n ?? 0),
+    };
+  }
+
+  /** The reports of the incidents a person looked at, with the labels as they are now. */
+  async feedbackReports(): Promise<FeedbackReport[]> {
+    const rows = (await this.db.execute(sql`
+      SELECT i.id AS incident_id, r.text_en, i.layer, i.service_id,
+        bool_or(f.field = 'layer') AS layer_checked, bool_or(f.field = 'service') AS service_checked
+      FROM incidents i
+      JOIN feedback_labels f ON f.incident_id = i.id
+      JOIN reports r ON r.incident_id = i.id
+      WHERE r.text_en IS NOT NULL AND i.status <> 'merged'
+      GROUP BY i.id, r.id
+      ORDER BY i.id, r.id`)).rows as {
+      incident_id: string;
+      text_en: string;
+      layer: string;
+      service_id: string;
+      layer_checked: boolean;
+      service_checked: boolean;
+    }[];
+    return rows.map((r) => ({
+      incidentId: r.incident_id,
+      text: r.text_en,
+      layer: r.layer,
+      service: r.service_id,
+      checked: [...(r.layer_checked ? (["layer"] as const) : []), ...(r.service_checked ? (["service"] as const) : [])],
+    }));
   }
 
   /** A failed report goes back to the queue. */

@@ -1,0 +1,30 @@
+<% layout("./layout", { title: "Metrics" }) %>
+<% const m = it.metrics; %>
+<h1>Metrics</h1>
+<p>Average triage time: <%= m.triageSeconds === null ? "no triage yet" : `${Math.round(m.triageSeconds)} s` %></p>
+
+<h2>Precision, from what people checked</h2>
+<% if (m.precision.length === 0) { %>
+<p>Nothing checked yet. Correct or confirm incidents to measure it.</p>
+<% } else { %>
+<table>
+  <thead><tr><th>Field</th><th>Right</th><th>Checked</th></tr></thead>
+  <tbody>
+    <% for (const p of m.precision) { %>
+    <tr><td><%= p.field %></td><td><%= Math.round((100 * p.right) / p.total) %> %</td><td><%= p.right %> of <%= p.total %></td></tr>
+    <% } %>
+  </tbody>
+</table>
+<% } %>
+
+<% for (const [title, rows] of [["Incidents by service", m.byService], ["Incidents by layer", m.byLayer], ["Reports by language", m.byLanguage], ["Reports by channel", m.byChannel]]) { %>
+<h2><%= title %></h2>
+<table>
+  <tbody>
+    <% for (const [name, n] of rows) { %><tr><td><%= name %></td><td><%= n %></td></tr><% } %>
+  </tbody>
+</table>
+<% } %>
+
+<h2>Pull requests from the AI</h2>
+<p><%= m.pullRequests === 0 ? "No pull requests yet." : `${m.pullRequests} opened.` %></p>

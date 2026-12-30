@@ -48,6 +48,8 @@ export const DatasetRowSchema = z.strictObject({
   reviewed: z.boolean(),
   /** Cases for the security tests. */
   tags: z.array(z.enum(["pii", "injection"])).optional(),
+  /** Labels that are known; without it, all of them. Rows from dashboard corrections know only some. */
+  known: z.array(z.enum(["layer", "service", "severity", "complete", "blocked"])).optional(),
 });
 
 export type DatasetRow = z.infer<typeof DatasetRowSchema>;

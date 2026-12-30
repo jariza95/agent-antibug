@@ -4,6 +4,28 @@
 <p><%= i.serviceId %> · <%= i.layer %> · <%= i.status %> · <%= i.reportCount %> report(s)<% if (i.needsReview) { %> · <span class="tag">review</span><% } %>
 <% if (i.github) { %> · <a href="https://github.com/<%= i.github.repo %>/issues/<%= i.github.issue %>" rel="noreferrer"><%= i.github.repo %>#<%= i.github.issue %></a><% } %></p>
 
+<% if (it.atLeast(it.session.role, "triager") && i.status !== "merged") { %>
+<details class="correct">
+  <summary>Correct this incident</summary>
+  <form method="post" action="/incidents/<%= i.id %>/correct" class="filters">
+    <input type="hidden" name="_csrf" value="<%= it.session.csrf %>">
+    <label>Layer <select name="layer"><% for (const v of it.choices.layers) { %><option<%= v === i.layer ? " selected" : "" %>><%= v %></option><% } %></select></label>
+    <label>Service <select name="service"><% for (const v of it.choices.services) { %><option<%= v === i.serviceId ? " selected" : "" %>><%= v %></option><% } %></select></label>
+    <label>Priority <select name="priority"><% for (const v of it.choices.priorities) { %><option<%= v === i.priority ? " selected" : "" %>><%= v %></option><% } %></select></label>
+    <button>Save</button>
+  </form>
+  <form method="post" action="/incidents/<%= i.id %>/confirm">
+    <input type="hidden" name="_csrf" value="<%= it.session.csrf %>">
+    <button>Layer and service are right</button>
+  </form>
+  <form method="post" action="/incidents/<%= i.id %>/merge" class="filters">
+    <input type="hidden" name="_csrf" value="<%= it.session.csrf %>">
+    <label>Same bug as incident <input name="into" placeholder="incident id" size="38" required></label>
+    <button>Merge into it</button>
+  </form>
+</details>
+<% } %>
+
 <h2>Priority</h2>
 <p><%= urgency.explanation %></p>
 <% if (urgency.factors) { %>
@@ -33,6 +55,13 @@
 <section>
   <h2>Report from <%= r.channel %> · <%= r.language ?? "?" %> · <%= r.receivedAt.toISOString().slice(0, 16).replace("T", " ") %></h2>
   <% if (r.flags.length) { %><p>Flags: <%= r.flags.join(", ") %></p><% } %>
+  <% if (it.atLeast(it.session.role, "triager") && i.reports.length > 1) { %>
+  <form method="post" action="/incidents/<%= i.id %>/split">
+    <input type="hidden" name="_csrf" value="<%= it.session.csrf %>">
+    <input type="hidden" name="report" value="<%= r.id %>">
+    <button>Not the same bug: move to its own incident</button>
+  </form>
+  <% } %>
   <% if (r.original) { %>
   <h3>Original (<%= r.original.reporter %>)</h3>
   <pre><%= r.original.text %></pre>

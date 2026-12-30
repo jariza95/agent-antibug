@@ -105,7 +105,7 @@ describe("GitHubIssueTracker", () => {
     expect(error).toMatchObject({ status });
   });
 
-  const comment = { marker: "<!-- antibug:report:r2 -->", body: "<!-- antibug:report:r2 -->\nAnother report", priorityLabel: "priority:P0" };
+  const comment = { marker: "<!-- antibug:report:r2 -->", body: "<!-- antibug:report:r2 -->\nAnother report", labels: ["priority:P0"] };
   const updateRoutes: Record<string, Reply> = {
     "GET /repos/demo/shop/issues/42/comments": [200, []],
     "POST /repos/demo/shop/issues/42/comments": [201, {}],

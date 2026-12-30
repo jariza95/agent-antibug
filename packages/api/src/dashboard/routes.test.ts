@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, type IncidentDetail, type IncidentFilters, type Role, type User } from "@antibug/db";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseProfile, type ApprovalCheck } from "@antibug/core";
+import { CorrectionError, hashPassword, type IncidentDetail, type IncidentFilters, type Role, type User } from "@antibug/db";
 import { buildServer } from "../server";
 import type { Session, SessionStore } from "./sessions";
 
+const parsed = parseProfile(
+  readFileSync(fileURLToPath(new URL("../../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
+);
+if (!parsed.ok) throw new Error("the demo profile must be valid");
+const approval: ApprovalCheck = { status: "approved", profile: parsed.profile };
 const PASSWORD = "correct horse battery";
 const ID = "0190f3a2-0000-7000-8000-000000000000";
 const HOSTILE = "<script>alert(1)</script>";
@@ -52,6 +60,7 @@ async function setup(options: { attempts?: number; fake?: boolean } = {}) {
   const sessions = new Map<string, Session>();
   const filtersSeen: IncidentFilters[] = [];
   const retried: string[] = [];
+  const acted: string[] = [];
   const audit: string[] = [];
   const tries = new Map<string, number>();
   let n = 0;
@@ -73,7 +82,23 @@ async function setup(options: { attempts?: number; fake?: boolean } = {}) {
         return tries.get(key)! <= (options.attempts ?? max);
       },
       storage: { get: async () => new Uint8Array([1, 2, 3]) },
-      queue: { deadJobs: async () => [{ reportId: ID, reason: HOSTILE }], retry: async (id) => void retried.push(id) },
+      queue: {
+        deadJobs: async () => [{ reportId: ID, reason: HOSTILE }],
+        retry: async (id) => void retried.push(id),
+        act: async (id, change) => void acted.push(`act ${id} ${change ?? ""}`),
+      },
+      profile: () => approval,
+      corrections: {
+        correct: async (_id, patch, actor) => {
+          acted.push(`correct ${JSON.stringify(patch)} ${actor.email}`);
+          return "c1";
+        },
+        confirm: async () => void acted.push("confirm"),
+        split: async () => {
+          throw new CorrectionError("the only report of an incident cannot be split off");
+        },
+        merge: async (_from, into) => ({ source: "c2", target: into }),
+      },
       store: {
         findUser: async (email) => users.get(email) ?? null,
         listIncidents: async (filters) => {
@@ -83,6 +108,15 @@ async function setup(options: { attempts?: number; fake?: boolean } = {}) {
         getIncidentDetail: async (id, originals) => (id === ID ? incident(originals) : null),
         findAttachment: async (id) => (id === ID ? { storageKey: "k", mime: "image/png" } : null),
         requeue: async (id) => id === ID,
+        metrics: async () => ({
+          triageSeconds: 42,
+          byService: [[HOSTILE, 3]],
+          byLayer: [["backend", 3]],
+          byLanguage: [["es", 2]],
+          byChannel: [["slack", 2]],
+          precision: [{ field: "layer", right: 3, total: 4 }],
+          pullRequests: 0,
+        }),
         audit: async (actor, action) => void audit.push(`${actor} ${action}`),
       },
     },
@@ -108,7 +142,7 @@ async function setup(options: { attempts?: number; fake?: boolean } = {}) {
         form(url, body, { ...headers, ...extra }),
     };
   }
-  return { app, form, login, sessions, filtersSeen, retried, audit };
+  return { app, form, login, sessions, filtersSeen, retried, acted, audit };
 }
 
 describe("logging in", () => {
@@ -196,6 +230,14 @@ describe("pages", () => {
     expect(filtersSeen).toEqual([{ priority: "P1", channel: "slack" }, { needsReview: true }]);
   });
 
+  it("shows the metrics to any user, and the precision from what people checked", async () => {
+    const viewer = await (await setup()).login("viewer");
+    const res = await viewer.get("/metrics");
+    expect(res.statusCode).toBe(200);
+    for (const text of ["42 s", "75 %", "3 of 4", "slack", "No pull requests yet"]) expect(res.body).toContain(text);
+    expect(res.body).not.toContain(HOSTILE);
+  });
+
   it("warns when the Decider is fake", async () => {
     const viewer = await (await setup({ fake: true })).login("viewer");
     expect((await viewer.get("/")).body).toContain("DECIDER_ENGINE=fake");
@@ -218,6 +260,37 @@ describe("forms", () => {
     expect(retried).toEqual([]);
     expect((await triager.post(`/dead/${ID}/retry`, { _csrf: triager.csrf })).statusCode).toBe(303);
     expect(retried).toEqual([ID]);
+  });
+
+  it("corrects an incident and syncs it, only for triagers and with known values", async () => {
+    const { login, acted } = await setup();
+    const viewer = await login("viewer");
+    expect((await viewer.post(`/incidents/${ID}/correct`, { _csrf: viewer.csrf, layer: "database" })).statusCode).toBe(403);
+    expect((await viewer.get(`/incidents/${ID}`)).body).not.toContain("Correct this incident");
+
+    const triager = await login("triager");
+    expect((await triager.get(`/incidents/${ID}`)).body).toContain("Correct this incident");
+    expect((await triager.post(`/incidents/${ID}/correct`, { _csrf: triager.csrf, service: "billing" })).statusCode).toBe(400);
+    expect((await triager.post(`/incidents/${ID}/correct`, { layer: "database" })).statusCode).toBe(403);
+    expect(acted).toEqual([]);
+
+    const res = await triager.post(`/incidents/${ID}/correct`, { _csrf: triager.csrf, layer: "database", service: "orders-db" });
+    expect(res.statusCode).toBe(303);
+    expect(acted).toEqual([`correct {"layer":"database","serviceId":"orders-db"} triager@example.com`, `act ${ID} c1`]);
+  });
+
+  it("merges, confirms and explains why a split is not possible", async () => {
+    const { login, acted } = await setup();
+    const triager = await login("triager");
+    const other = "0190f3a2-0000-7000-8000-000000000001";
+    expect((await triager.post(`/incidents/${ID}/merge`, { _csrf: triager.csrf, into: "x" })).statusCode).toBe(400);
+    const merged = await triager.post(`/incidents/${ID}/merge`, { _csrf: triager.csrf, into: other });
+    expect(merged.headers["location"]).toBe(`/incidents/${other}`);
+    await triager.post(`/incidents/${ID}/confirm`, { _csrf: triager.csrf });
+    expect(acted).toEqual([`act ${ID} c2`, `act ${other} c2`, "confirm"]);
+    const split = await triager.post(`/incidents/${ID}/split`, { _csrf: triager.csrf, report: ID });
+    expect(split.statusCode).toBe(409);
+    expect(split.body).toContain("cannot be split off");
   });
 
   it("logs out", async () => {

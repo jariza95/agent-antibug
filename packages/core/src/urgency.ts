@@ -55,6 +55,14 @@ export interface UrgencyResult {
   factors: UrgencyFactor[];
   /** In English (R6.4). */
   explanation: string;
+  /** The priority a person chose; it stays when urgency is computed again. */
+  setByPerson?: Priority;
+}
+
+export function withManualPriority(urgency: UrgencyResult, priority: Priority | undefined): UrgencyResult {
+  if (!priority) return urgency;
+  const explanation = `Set to ${priority} by a person. Computed: ${urgency.explanation}`;
+  return { ...urgency, priority, setByPerson: priority, explanation };
 }
 
 export const PRIORITIES: readonly Priority[] = ["P0", "P1", "P2", "P3", "P4"];

@@ -1,6 +1,6 @@
 /** What an incident sets off, according to its route: page alert, fix job and GitHub issue or comment. */
 import type { ChannelRegistry } from "@antibug/channels";
-import { buildComment, buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
+import { buildComment, buildCorrectionComment, buildIssue, scrubSecrets, type SystemProfile } from "@antibug/core";
 import type { Store } from "@antibug/db";
 import type { IssueTracker, TriageQueue } from "@antibug/integrations";
 
@@ -40,7 +40,8 @@ export async function runIncidentActions(incidentId: string, profile: SystemProf
   if (!deps.tracker) return;
   if (!incident.issue) {
     const issue = await deps.tracker.upsertIssue(buildIssue(incident, profile));
-    await deps.store.recordIssue(incidentId, issue, incident.pending.map((p) => p.reportId));
+    const covered = [...incident.pending.map((p) => p.reportId), ...incident.corrections.map((c) => c.correctionId)];
+    await deps.store.recordIssue(incidentId, issue, covered);
     deps.log("info", "issue created", { incidentId, repo: issue.repo, issue: issue.number });
     return;
   }
@@ -49,5 +50,11 @@ export async function runIncidentActions(incidentId: string, profile: SystemProf
     await deps.tracker.updateIssue(incident.issue, buildComment({ ...report, incidentId, urgency, reportCount }));
     await deps.store.recordComment(incidentId, report.reportId);
     deps.log("info", "issue updated", { incidentId, issue: incident.issue.number });
+  }
+  for (const correction of incident.corrections) {
+    const { serviceId, layer, urgency } = incident;
+    await deps.tracker.updateIssue(incident.issue, buildCorrectionComment({ ...correction, serviceId, layer, urgency }));
+    await deps.store.recordComment(incidentId, correction.correctionId);
+    deps.log("info", "correction on the issue", { incidentId, issue: incident.issue.number });
   }
 }

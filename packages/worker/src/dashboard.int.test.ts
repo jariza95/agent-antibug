@@ -1,16 +1,23 @@
 /** Users, sessions, incident pages and retries with real Postgres and Redis. */
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
 import { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { BugReport, Classification, UrgencyResult } from "@antibug/core";
-import { createDashboardStore, createPool, createStore, createUser, migrate, newId, type DashboardStore, type Store } from "@antibug/db";
+import { parseProfile, reassess, type BugReport, type Classification, type Priority, type UrgencyResult } from "@antibug/core";
+import { createCorrectionStore, createDashboardStore, createPool, createStore, createUser, migrate, newId, type DashboardStore, type Store } from "@antibug/db";
 import { createRedis, QUEUE_PREFIX, TRIAGE_QUEUE, TriageQueue, underLimit } from "@antibug/integrations";
 import { redisSessions } from "../../api/src/dashboard/sessions";
 import { buildServer } from "../../api/src/server";
 
+const parsed = parseProfile(
+  readFileSync(fileURLToPath(new URL("../../../examples/demo-shop/system-profile.yaml", import.meta.url)), "utf8"),
+);
+if (!parsed.ok) throw new Error("the demo profile must be valid");
+const profile = parsed.profile;
 const PASSWORD = "correct horse battery";
 
 let postgres: StartedPostgreSqlContainer;
@@ -40,6 +47,8 @@ beforeAll(async () => {
       sessions: redisSessions(redis),
       storage: { get: async () => new Uint8Array() },
       queue,
+      corrections: createCorrectionStore(pool),
+      profile: () => ({ status: "approved", profile }),
       limit: (name, max, seconds) => underLimit(redis, name, max, seconds),
       fakeDecider: false,
     },
@@ -79,7 +88,7 @@ const classification: Classification = {
 };
 const urgency: UrgencyResult = { score: 60, priority: "P1", factors: [], explanation: "P1 (score 60.0)." };
 
-async function triaged(): Promise<{ reportId: string; incidentId: string }> {
+async function triaged(duplicateOf: string | null = null): Promise<{ reportId: string; incidentId: string }> {
   const draft = report();
   await store.createReport(draft);
   const incidentId = await store.saveTriage({
@@ -92,7 +101,7 @@ async function triaged(): Promise<{ reportId: string; incidentId: string }> {
     status: "triaged",
     followUpRounds: 0,
     embedding: null,
-    duplicateOf: null,
+    duplicateOf,
     evidence: null,
     versions: { profileHash: "h", deciderModel: "d", llmModel: "l", pipeline: "0" },
     decisions: [{ purpose: "triage", questionKey: "layer", question: {}, stateHash: "s", answer: { choice: "backend" }, model: "d", latencyMs: 3 }],
@@ -135,6 +144,72 @@ describe("the dashboard with real services", () => {
     for (const text of ["No puedo pagar mi pedido", "I cannot pay for my order", "U123", "The priority is P1.", "backend"]) {
       expect(page.body).toContain(text);
     }
+  });
+
+  it("corrects, splits and merges incidents, keeping what was predicted", async () => {
+    const corrections = createCorrectionStore(pool);
+    const user = (await dashboard.findUser("lead@example.com"))!;
+    const actor = { userId: user.id, email: user.email };
+    const assess = (facts: Parameters<typeof reassess>[0], forced?: string) => reassess(facts, profile, forced as Priority | undefined);
+    const { incidentId } = await triaged();
+
+    expect(await corrections.correct(incidentId, { layer: "backend" }, actor, assess)).toBeNull();
+    const change = await corrections.correct(incidentId, { layer: "database", serviceId: "orders-db", priority: "P0" }, actor, assess);
+    expect(change).not.toBeNull();
+    const corrected = (await dashboard.getIncidentDetail(incidentId, false))!;
+    expect(corrected).toMatchObject({ layer: "database", serviceId: "orders-db", priority: "P0", needsReview: false, route: "page" });
+    expect(corrected.feedback.map((f) => [f.field, f.predicted, f.corrected])).toEqual([
+      ["layer", "backend", "database"],
+      ["service", "checkout-api", "orders-db"],
+      ["priority", "P1", "P0"],
+    ]);
+    expect((await store.getIncidentActions(incidentId))!.corrections).toMatchObject([{ correctionId: change }]);
+
+    // Merge a second incident into the first, then split its report off again.
+    const other = await triaged();
+    await expect(corrections.split(other.incidentId, other.reportId, actor, assess)).rejects.toThrow("cannot be split off");
+    await corrections.merge(other.incidentId, incidentId, actor, assess);
+    const merged = (await dashboard.getIncidentDetail(incidentId, false))!;
+    expect(merged.reportCount).toBe(2);
+    expect(merged.reports.map((r) => r.id)).toContain(other.reportId);
+    await expect(corrections.correct(other.incidentId, { priority: "P3" }, actor, assess)).rejects.toThrow("no open incident");
+
+    const split = await corrections.split(incidentId, other.reportId, actor, assess);
+    expect((await dashboard.getIncidentDetail(incidentId, false))!.reportCount).toBe(1);
+    const own = (await dashboard.getIncidentDetail(split.incidentId, false))!;
+    expect(own.reports.map((r) => r.id)).toEqual([other.reportId]);
+    expect(own).toMatchObject({ reportCount: 1, layer: "backend", serviceId: "checkout-api" });
+  });
+
+  it("measures from what people checked, and exports it for the evaluation", async () => {
+    const metrics = await dashboard.metrics();
+    expect(metrics.triageSeconds).toBeCloseTo(0.01);
+    expect(metrics.precision).toEqual([
+      { field: "layer", right: 0, total: 1 },
+      { field: "service", right: 0, total: 1 },
+    ]);
+    expect(Object.fromEntries(metrics.byChannel)).toEqual({ slack: metrics.byChannel[0]![1] });
+    const reports = await dashboard.feedbackReports();
+    // Only sanitized English text, never what the reporter wrote.
+    expect(reports.length).toBeGreaterThan(0);
+    expect(reports.every((r) => r.text === "I cannot pay for my order")).toBe(true);
+    expect(reports.map((r) => r.checked)).toContainEqual(["layer", "service"]);
+  });
+
+  it("keeps a priority set by a person when reports join or the incident is corrected again", async () => {
+    const corrections = createCorrectionStore(pool);
+    const user = (await dashboard.findUser("lead@example.com"))!;
+    const actor = { userId: user.id, email: user.email };
+    const assess = (facts: Parameters<typeof reassess>[0], forced?: string) => reassess(facts, profile, forced as Priority | undefined);
+    const { incidentId } = await triaged();
+    await corrections.correct(incidentId, { priority: "P3" }, actor, assess);
+
+    expect((await triaged(incidentId)).incidentId).toBe(incidentId);
+    expect((await dashboard.getIncidentDetail(incidentId, false))!).toMatchObject({ priority: "P3", reportCount: 2 });
+    await corrections.correct(incidentId, { layer: "database" }, actor, assess);
+    const detail = (await dashboard.getIncidentDetail(incidentId, false))!;
+    expect(detail.priority).toBe("P3");
+    expect((detail.urgency as UrgencyResult).explanation).toContain("Set to P3 by a person.");
   });
 
   it("lists failed reports and queues one again", async () => {

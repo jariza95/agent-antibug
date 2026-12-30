@@ -11,6 +11,12 @@
 # To remove it: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.spike.yml down`.
 
 services:
+  # For `agent-antibug eval --from-feedback` and `user create` from the host.
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - egress
   # A mail server for trying the email channel without an account: SMTP on 3025, IMAP on 3143,
   # any password. In deploy/.env: EMAIL_ADDRESS=bugs@example.com,
   # IMAP_URL=imap://bugs%40example.com:x@greenmail:3143 and SMTP_URL=smtp://greenmail:3025

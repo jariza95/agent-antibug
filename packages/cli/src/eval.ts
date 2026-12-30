@@ -20,6 +20,7 @@ import {
   type EvalDeps,
   type ProfileChanges,
 } from "@antibug/eval";
+import { feedbackRows, readFeedback } from "./feedback";
 import { createPiiScrubber } from "@antibug/integrations";
 import { createChatModel, createEmbedder, createLlm } from "@antibug/pipeline";
 import { loadEnvFile } from "./env";
@@ -36,6 +37,7 @@ interface EvalOptions {
   onlyImages?: boolean;
   compareImages?: boolean;
   dedup?: boolean;
+  fromFeedback?: boolean;
   targetPrecision?: number;
   write?: boolean;
   concurrency: number;
@@ -86,6 +88,7 @@ export function addEvalCommand(program: Command, io: CliIo, deps?: EvalDeps): vo
     .option("--only-images", "run only the reports with screenshots")
     .option("--compare-images", "also run those without sending the image to the Decider")
     .option("--dedup", "also measure deduplication against the dup_group labels")
+    .option("--from-feedback", "add what people corrected in the dashboard (needs DATABASE_URL)")
     .option("--target-precision <p>", `precision the thresholds must reach (default: ${DEFAULT_TARGET})`, precision)
     .option("--write", "write the suggested thresholds in the profile")
     .option("--concurrency <n>", "reports at the same time (a Decider on CPU serves one)", positive, 1)
@@ -105,6 +108,17 @@ export function addEvalCommand(program: Command, io: CliIo, deps?: EvalDeps): vo
         languages: {},
       });
       if (errors.length > 0) return command.error(`Invalid dataset:\n${errors.slice(0, 20).join("\n")}`);
+
+      if (options.fromFeedback) {
+        try {
+          if (!deps) loadEnvFile();
+          const added = feedbackRows(await readFeedback(process.env));
+          io.err(`Added ${added.length} reports from dashboard corrections.\n`);
+          rows.push(...added);
+        } catch (error) {
+          return command.error(`Could not read the corrections: ${(error as Error).message}`);
+        }
+      }
 
       let selected = runOrder(rows);
       if (options.onlyImages) selected = selected.filter((r) => r.images.length > 0);

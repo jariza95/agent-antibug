@@ -15,7 +15,7 @@ export interface IssueRef {
 export interface IssueTracker {
   /** Opens the issue, or returns the one already opened for the same marker. */
   upsertIssue(issue: IssueContent): Promise<IssueRef>;
-  /** Comments once per marker and sets the priority label, keeping the other labels. */
+  /** Comments once per marker and replaces the labels of the same prefix, keeping the others. */
   updateIssue(issue: { repo: string; number: number }, comment: CommentContent): Promise<void>;
 }
 
@@ -114,11 +114,12 @@ export class GitHubIssueTracker implements IssueTracker {
 
       const { data: current } = await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", at);
       const names = current.map((label) => label.name);
-      if (names.includes(comment.priorityLabel)) return;
-      await this.ensureLabel(github, issue.repo, comment.priorityLabel);
+      if (comment.labels.every((label) => names.includes(label))) return;
+      for (const label of comment.labels) await this.ensureLabel(github, issue.repo, label);
+      const prefixes = comment.labels.map((label) => label.slice(0, label.indexOf(":") + 1));
       await github.request("PUT /repos/{owner}/{repo}/issues/{issue_number}/labels", {
         ...at,
-        labels: [...names.filter((name) => !name.startsWith("priority:")), comment.priorityLabel],
+        labels: [...names.filter((name) => !prefixes.some((prefix) => name.startsWith(prefix))), ...comment.labels],
       });
     } catch (error) {
       throw rateLimit(error) ?? error;

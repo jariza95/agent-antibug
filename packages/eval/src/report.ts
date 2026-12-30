@@ -14,6 +14,9 @@ export type QuestionId = (typeof QUESTIONS)[number];
 type Scored = EvalRecord & { answers: Record<string, Answer> };
 const scored = (records: readonly EvalRecord[]) => records.filter((r): r is Scored => r.answers !== null);
 
+/** Rows from corrections only have some of the labels. */
+const knows = (record: EvalRecord, question: QuestionId) => !record.known || record.known.includes(question);
+
 /** The predicted answer of one question, against its label. */
 export function item(record: Scored, question: QuestionId): Item {
   const answer = record.answers[question]!;
@@ -49,10 +52,11 @@ export function measure(records: readonly EvalRecord[]): Record<QuestionId, Ques
   const rows = scored(records);
   return Object.fromEntries(
     QUESTIONS.map((question) => {
-      const items = rows.map((r) => item(r, question));
+      const labelled = rows.filter((r) => knows(r, question));
+      const items = labelled.map((r) => item(r, question));
       const metrics: QuestionMetrics = { count: items.length, accuracy: accuracy(items), ece: ece(items) };
       if (question === "complete" || question === "blocked") {
-        metrics.auc = auc(rows.map((r) => ({ score: yesItem(r, question).confidence, positive: r.labels[question] })));
+        metrics.auc = auc(labelled.map((r) => ({ score: yesItem(r, question).confidence, positive: r.labels[question] })));
       }
       return [question, metrics];
     }),
@@ -70,7 +74,7 @@ export interface Suggestion {
 
 export function suggest(records: readonly EvalRecord[], target: number, minSupport = MIN_SUPPORT): Suggestion[] {
   const items = (split: "calibration" | "eval", question: QuestionId) =>
-    scored(records.filter((r) => r.split === split)).map((r) =>
+    scored(records.filter((r) => r.split === split && knows(r, question))).map((r) =>
       question === "complete" || question === "blocked" ? yesItem(r, question) : item(r, question),
     );
   return QUESTIONS.map((question) => {
@@ -142,7 +146,8 @@ const toClassification = (answers: Record<string, Answer>): Classification => {
 /** Priority computed from the answers against the one computed from the labels. */
 export function priorities(records: readonly EvalRecord[], profile: SystemProfile) {
   const levels = ["cosmetic", "minor", "major", "critical"];
-  const rows = scored(records);
+  // The priority of the labels needs all of them.
+  const rows = scored(records).filter((r) => !r.known);
   let same = 0;
   let near = 0;
   let higher = 0;
@@ -172,7 +177,7 @@ export function priorities(records: readonly EvalRecord[], profile: SystemProfil
 
 /** How often "server outage" is right, and how many outages are caught, by confidence. */
 export function outages(records: readonly EvalRecord[], thresholds = [0.5, 0.6, 0.7, 0.8, 0.9]) {
-  const rows = scored(records);
+  const rows = scored(records).filter((r) => knows(r, "layer"));
   const real = rows.filter((r) => r.labels.layer === "server_outage").length;
   return thresholds.map((threshold) => {
     const raised = rows.filter((r) => {
@@ -233,7 +238,7 @@ export function buildReport(records: readonly EvalRecord[], options: ReportOptio
       const priority = priorities(test, profile);
       const outage = outages(all);
       const curves = Object.fromEntries(
-        QUESTIONS.map((q) => [q, curve(scored(test).map((r) => item(r, q)))]),
+        QUESTIONS.map((q) => [q, curve(scored(test).filter((r) => knows(r, q)).map((r) => item(r, q)))]),
       ) as Record<QuestionId, CurvePoint[]>;
 
       (data["runs"] as unknown[]).push({

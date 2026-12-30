@@ -10,6 +10,8 @@ pre { white-space: pre-wrap; word-break: break-word; background: #8881; padding:
 code { word-break: break-word; }
 img { max-width: 100%; max-height: 30rem; border: 1px solid #8884; }
 .filters { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.correct { border: 1px solid #8884; padding: 0.5rem 1rem; }
+.correct form { margin: 0.5rem 0; }
 .login { display: grid; gap: 0.5rem; max-width: 20rem; }
 .banner { margin: 0; padding: 0.5rem 1rem; background: #b45309; color: #fff; font-weight: 600; }
 .error { color: #dc2626; }

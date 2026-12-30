@@ -27,6 +27,7 @@ export interface EvalRecord extends Configuration {
   split: DatasetRow["split"];
   hasImage: boolean;
   labels: DatasetRow["labels"];
+  known?: DatasetRow["known"];
   detected: string | null;
   flags: string[];
   /** `null` when the pipeline did not get to the Decider. */
@@ -121,6 +122,7 @@ export async function runEvaluation(options: RunOptions): Promise<RunResult> {
       split: row.split,
       hasImage: row.images.length > 0,
       labels: row.labels,
+      ...(row.known ? { known: row.known } : {}),
       detected: outcome.report.language ?? null,
       flags,
       answers: flags.includes("classification_failed") ? null : (engine.last?.answers ?? null),

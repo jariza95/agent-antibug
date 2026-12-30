@@ -133,8 +133,8 @@ export interface CommentContent {
   body: string;
   /** Hidden in the body, so that a retry does not comment twice. */
   marker: string;
-  /** Replaces the `priority:` label of the issue. */
-  priorityLabel: string;
+  /** Each replaces the label of the issue with the same prefix, such as `priority:`. */
+  labels: string[];
 }
 
 /** Added to the issue when another report joins the incident (R11.5). */
@@ -147,5 +147,22 @@ export function buildComment(input: CommentInput): CommentContent {
     ...(facts ? [codeBlock(facts)] : []),
     input.urgency.explanation,
   ].join("\n\n");
-  return { marker, body: scrubSecrets(body), priorityLabel: `priority:${input.urgency.priority}` };
+  return { marker, body: scrubSecrets(body), labels: [`priority:${input.urgency.priority}`] };
+}
+
+/** Added to the issue when a person corrects the incident (R15.5). */
+export function buildCorrectionComment(input: {
+  correctionId: string;
+  /** One line per change, written by the system. */
+  changes: string[];
+  serviceId: string;
+  layer: string;
+  urgency: UrgencyResult;
+}): CommentContent {
+  const marker = `<!-- antibug:correction:${input.correctionId} -->`;
+  const body = [marker, "A person corrected this incident.", input.changes.map((c) => `- ${c}`).join("\n"), input.urgency.explanation].join(
+    "\n\n",
+  );
+  const labels = [`layer:${input.layer}`, `service:${input.serviceId}`, `priority:${input.urgency.priority}`].map((l) => l.slice(0, MAX_LABEL));
+  return { marker, body: scrubSecrets(body), labels };
 }
