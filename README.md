@@ -42,7 +42,7 @@ flowchart LR
 | Screenshot processing: validation, sanitizing, vision and private storage | Done |
 | Personal data covered in screenshots before any model reads them | Done |
 | Urgency from P0 to P4, with an explanation | Done |
-| Full evaluation and calibration | Pending |
+| Full evaluation and calibration | Measured; the labels are not reviewed yet |
 | Persistence, report API and worker | Done |
 | Slack, with follow-up questions | Done; not yet tried against a real workspace |
 | Routing, GitHub Issues and alerts | Done; not yet tried against real GitHub |
@@ -56,7 +56,7 @@ flowchart LR
 | Corrections, metrics and evaluation from feedback | Done |
 | First published release | Pending |
 
-The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. In a first test on 100 synthetic reports, the layer and the service were right about 6 times in 10. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
+The pipeline was tried with the real Decider on a CPU, a real LLM and Presidio. On 1,050 synthetic reports, the layer was right 66 % of the time and the service 62 %, not enough to act without a person. Measurements are in [`docs/spike-results.md`](docs/spike-results.md).
 
 ## Requirements
 

@@ -248,3 +248,31 @@ With Tesseract.js 7, the four languages at once and the picture enlarged up to 3
 | Time per picture (laptop CPU, outside Docker) | 1 to 2 seconds. |
 
 These are clean, rendered screenshots. Photos of a screen, handwriting, decorative fonts and very small text were not tried, and the OCR can miss them. Faces are never covered. For that reason `images.allowExternalLlm` stays `false` by default.
+
+## 13. Full evaluation (Task 8, 2026-12-31)
+
+`agent-antibug eval` with `--decider-input both --compare-images --dedup` on the 1,050 synthetic reports. The full tables are in [`eval/results/gemma-4-26b`](../eval/results/gemma-4-26b/2026-12-31.md). **The labels have not all been reviewed by a person.**
+
+Setup: the Decider (E2B) on an NVIDIA L4 (AWS `g6.xlarge`) reached through an SSH tunnel; Gemma 4 26B on Amazon Bedrock with `LLM_STRUCTURED_OUTPUT=json`; Gemini embeddings.
+
+| Question (596 reports of the evaluation block, translated input) | Accuracy | ECE |
+|---|---|---|
+| layer | 66 % | 0.16 |
+| service | 62 % | 0.10 |
+| severity | 61 % | 0.04 |
+| complete (yes from 0.5) | 80 % | 0.05 |
+| blocked (yes from 0.5) | 81 % | 0.04 |
+
+- **Priority:** the same as with the labels in 46 % of the reports, at most one level apart in 93 %.
+- **Server outages are almost never detected:** 4 of 79 with a confidence of 0.5 or more, 2 with the 0.7 of `urgency.serverOutageConfidence`. All those raised were real.
+- **Thresholds:** only `complete` keeps a 90 % precision in the evaluation block (0.15, 94 %). Those of `layer` and `service` reach 91 % on the calibration block and 74 % and 80 % on the evaluation block, so none was written to the profile.
+- **Translated or original:** `translated` stays. Spanish did better with the original text on `complete` and `blocked`, but not on every question and error measure.
+- **Image sent to the Decider:** no clear difference on the 33 reports with a screenshot.
+- **Duplicates** (1,026 reports, the others had no embedding once the daily quota ran out): precision 85 %, recall 37 %. 286 incidents were opened for at most 135 bugs. 77 % of the same-bug pairs reach `dedup.minSimilarity` (0.8), and 1 % of the others.
+
+What it took:
+
+- With the Decider on the GPU, one request took 55 ms (about 300 ms through the tunnel). The run took 36 minutes with 4 reports at a time, part of the answers already cached. On the laptop CPU, a report took about 25 seconds.
+- Gemma 4 garbled 27 of the first 237 summaries when asked through a tool call. With JSON text, none in 113 checks.
+- Gemma calls cost about US$0.30 in all.
+- The free Gemini tier allows 1,000 embeddings a day, fewer than the reports of one run.

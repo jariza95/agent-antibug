@@ -1,0 +1,1203 @@
+{
+  "date": "2026-12-31",
+  "notes": [
+    "Dataset: `eval/dataset.jsonl`, 1047 of its 1050 reports.",
+    "Language model: openai/google.gemma-4-26b-a4b. Decider: StrandsAgents/strands-decider-E2B-gemma4-v2-2611.",
+    "The labels have not all been reviewed by a person.",
+    "3 reports were left out because a service failed."
+  ],
+  "targetPrecision": 0.9,
+  "runs": [
+    {
+      "model": "StrandsAgents/strands-decider-E2B-gemma4-v2-2611",
+      "input": "translated",
+      "reports": {
+        "calibration": 451,
+        "eval": 596
+      },
+      "overall": {
+        "layer": {
+          "count": 596,
+          "accuracy": 0.6526845637583892,
+          "ece": 0.13025587248322149
+        },
+        "service": {
+          "count": 596,
+          "accuracy": 0.6174496644295302,
+          "ece": 0.1088553691275169
+        },
+        "severity": {
+          "count": 596,
+          "accuracy": 0.6359060402684564,
+          "ece": 0.044352348993288715
+        },
+        "complete": {
+          "count": 596,
+          "accuracy": 0.7197986577181208,
+          "ece": 0.05769127516778514,
+          "auc": 0.9923447040518808
+        },
+        "blocked": {
+          "count": 596,
+          "accuracy": 0.761744966442953,
+          "ece": 0.04774328859060429,
+          "auc": 0.978611300979722
+        }
+      },
+      "byLanguage": {
+        "es": {
+          "layer": {
+            "count": 353,
+            "accuracy": 0.6543909348441926,
+            "ece": 0.14058866855524083
+          },
+          "service": {
+            "count": 353,
+            "accuracy": 0.6203966005665722,
+            "ece": 0.11546373937677055
+          },
+          "severity": {
+            "count": 353,
+            "accuracy": 0.6515580736543909,
+            "ece": 0.04254674220963175
+          },
+          "complete": {
+            "count": 353,
+            "accuracy": 0.7393767705382436,
+            "ece": 0.040329461756373815,
+            "auc": 0.9943363799703148
+          },
+          "blocked": {
+            "count": 353,
+            "accuracy": 0.7535410764872521,
+            "ece": 0.05772549575070826,
+            "auc": 0.9774932791292374
+          }
+        },
+        "en": {
+          "layer": {
+            "count": 189,
+            "accuracy": 0.6613756613756614,
+            "ece": 0.1482830687830688
+          },
+          "service": {
+            "count": 189,
+            "accuracy": 0.6137566137566137,
+            "ece": 0.11204603174603177
+          },
+          "severity": {
+            "count": 189,
+            "accuracy": 0.6296296296296297,
+            "ece": 0.05814179894179897
+          },
+          "complete": {
+            "count": 189,
+            "accuracy": 0.7037037037037037,
+            "ece": 0.07259206349206358,
+            "auc": 0.9925558312655087
+          },
+          "blocked": {
+            "count": 189,
+            "accuracy": 0.7724867724867724,
+            "ece": 0.05304338624338623,
+            "auc": 0.984023402340234
+          }
+        },
+        "pt": {
+          "layer": {
+            "count": 28,
+            "accuracy": 0.7142857142857143,
+            "ece": 0.20629999999999998
+          },
+          "service": {
+            "count": 28,
+            "accuracy": 0.5357142857142857,
+            "ece": 0.20288928571428572
+          },
+          "severity": {
+            "count": 28,
+            "accuracy": 0.6071428571428571,
+            "ece": 0.15805
+          },
+          "complete": {
+            "count": 28,
+            "accuracy": 0.7142857142857143,
+            "ece": 0.2137857142857143,
+            "auc": 0.9635416666666666
+          },
+          "blocked": {
+            "count": 28,
+            "accuracy": 0.7142857142857143,
+            "ece": 0.17148214285714286,
+            "auc": 0.9489795918367347
+          }
+        },
+        "fr": {
+          "layer": {
+            "count": 26,
+            "accuracy": 0.5,
+            "ece": 0.19024615384615387
+          },
+          "service": {
+            "count": 26,
+            "accuracy": 0.6923076923076923,
+            "ece": 0.23250384615384617
+          },
+          "severity": {
+            "count": 26,
+            "accuracy": 0.5,
+            "ece": 0.16533846153846157
+          },
+          "complete": {
+            "count": 26,
+            "accuracy": 0.5769230769230769,
+            "ece": 0.23888461538461533,
+            "auc": 0.9861111111111112
+          },
+          "blocked": {
+            "count": 26,
+            "accuracy": 0.8461538461538461,
+            "ece": 0.12753846153846157,
+            "auc": 0.9822485207100592
+          }
+        }
+      },
+      "byImage": {
+        "text only": {
+          "layer": {
+            "count": 1014,
+            "accuracy": 0.6193293885601578,
+            "ece": 0.07056232741617359
+          },
+          "service": {
+            "count": 1014,
+            "accuracy": 0.6370808678500987,
+            "ece": 0.06831015779092714
+          },
+          "severity": {
+            "count": 1014,
+            "accuracy": 0.5690335305719921,
+            "ece": 0.04950690335305716
+          },
+          "complete": {
+            "count": 1014,
+            "accuracy": 0.7169625246548323,
+            "ece": 0.05341765285996072,
+            "auc": 0.9900464426183453
+          },
+          "blocked": {
+            "count": 1014,
+            "accuracy": 0.7790927021696252,
+            "ece": 0.031350000000000336,
+            "auc": 0.9769081508207708
+          }
+        },
+        "with screenshot": {
+          "layer": {
+            "count": 33,
+            "accuracy": 0.7272727272727273,
+            "ece": 0.19056666666666666
+          },
+          "service": {
+            "count": 33,
+            "accuracy": 0.7272727272727273,
+            "ece": 0.13980606060606054
+          },
+          "severity": {
+            "count": 33,
+            "accuracy": 0.5454545454545454,
+            "ece": 0.10826060606060602
+          },
+          "complete": {
+            "count": 33,
+            "accuracy": 0.9393939393939394,
+            "ece": 0.278730303030303,
+            "auc": null
+          },
+          "blocked": {
+            "count": 33,
+            "accuracy": 0.7878787878787878,
+            "ece": 0.10166363636363626,
+            "auc": 0.9603174603174603
+          }
+        }
+      },
+      "curves": {
+        "layer": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6526845637583892,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.44798657718120805,
+            "precision": 0.7752808988764045,
+            "count": 267
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.3238255033557047,
+            "precision": 0.7409326424870466,
+            "count": 193
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.21308724832214765,
+            "precision": 0.7401574803149606,
+            "count": 127
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.09228187919463088,
+            "precision": 0.8,
+            "count": 55
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.06375838926174497,
+            "precision": 0.9210526315789473,
+            "count": 38
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.04530201342281879,
+            "precision": 1,
+            "count": 27
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.0050335570469798654,
+            "precision": 1,
+            "count": 3
+          }
+        ],
+        "service": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6174496644295302,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.6526845637583892,
+            "precision": 0.7686375321336761,
+            "count": 389
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.5604026845637584,
+            "precision": 0.8023952095808383,
+            "count": 334
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.43791946308724833,
+            "precision": 0.7969348659003831,
+            "count": 261
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.2684563758389262,
+            "precision": 0.78125,
+            "count": 160
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.18959731543624161,
+            "precision": 0.8053097345132744,
+            "count": 113
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.1476510067114094,
+            "precision": 0.8522727272727273,
+            "count": 88
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.05201342281879195,
+            "precision": 0.967741935483871,
+            "count": 31
+          }
+        ],
+        "severity": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6359060402684564,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.8808724832214765,
+            "precision": 0.6533333333333333,
+            "count": 525
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.4664429530201342,
+            "precision": 0.6762589928057554,
+            "count": 278
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.06040268456375839,
+            "precision": 0.9722222222222222,
+            "count": 36
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.01174496644295302,
+            "precision": 1,
+            "count": 7
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.0016778523489932886,
+            "precision": 1,
+            "count": 1
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0,
+            "precision": null,
+            "count": 0
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0,
+            "precision": null,
+            "count": 0
+          }
+        ],
+        "complete": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.7197986577181208,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 1,
+            "precision": 0.7197986577181208,
+            "count": 596
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.7768456375838926,
+            "precision": 0.7602591792656588,
+            "count": 463
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.5704697986577181,
+            "precision": 0.8147058823529412,
+            "count": 340
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.39932885906040266,
+            "precision": 0.8739495798319328,
+            "count": 238
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.32550335570469796,
+            "precision": 0.9329896907216495,
+            "count": 194
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.2516778523489933,
+            "precision": 0.98,
+            "count": 150
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.11409395973154363,
+            "precision": 1,
+            "count": 68
+          }
+        ],
+        "blocked": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.761744966442953,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 1,
+            "precision": 0.761744966442953,
+            "count": 596
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.8271812080536913,
+            "precision": 0.8032454361054767,
+            "count": 493
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.6694630872483222,
+            "precision": 0.8370927318295739,
+            "count": 399
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.5285234899328859,
+            "precision": 0.8634920634920635,
+            "count": 315
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.44798657718120805,
+            "precision": 0.9138576779026217,
+            "count": 267
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.38926174496644295,
+            "precision": 0.9655172413793104,
+            "count": 232
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.26677852348993286,
+            "precision": 1,
+            "count": 159
+          }
+        ]
+      },
+      "suggestions": [
+        {
+          "question": "layer",
+          "threshold": 0.59,
+          "calibration": {
+            "threshold": 0.59,
+            "coverage": 0.36585365853658536,
+            "precision": 0.9030303030303031,
+            "count": 165
+          },
+          "evaluation": {
+            "threshold": 0.59,
+            "coverage": 0.34060402684563756,
+            "precision": 0.7438423645320197,
+            "count": 203
+          }
+        },
+        {
+          "question": "service",
+          "threshold": 0.59,
+          "calibration": {
+            "threshold": 0.59,
+            "coverage": 0.5033259423503326,
+            "precision": 0.9074889867841409,
+            "count": 227
+          },
+          "evaluation": {
+            "threshold": 0.59,
+            "coverage": 0.5704697986577181,
+            "precision": 0.8029411764705883,
+            "count": 340
+          }
+        },
+        {
+          "question": "severity",
+          "threshold": 0.65,
+          "calibration": {
+            "threshold": 0.65,
+            "coverage": 0.10199556541019955,
+            "precision": 0.9130434782608695,
+            "count": 46
+          },
+          "evaluation": {
+            "threshold": 0.65,
+            "coverage": 0.13926174496644295,
+            "precision": 0.8192771084337349,
+            "count": 83
+          }
+        },
+        {
+          "question": "complete",
+          "threshold": 0.12,
+          "calibration": {
+            "threshold": 0.12,
+            "coverage": 0.7184035476718403,
+            "precision": 0.9074074074074074,
+            "count": 324
+          },
+          "evaluation": {
+            "threshold": 0.12,
+            "coverage": 0.7130872483221476,
+            "precision": 0.9505882352941176,
+            "count": 425
+          }
+        },
+        {
+          "question": "blocked",
+          "threshold": 0.82,
+          "calibration": {
+            "threshold": 0.82,
+            "coverage": 0.5432372505543237,
+            "precision": 0.9020408163265307,
+            "count": 245
+          },
+          "evaluation": {
+            "threshold": 0.82,
+            "coverage": 0.46140939597315433,
+            "precision": 0.8836363636363637,
+            "count": 275
+          }
+        }
+      ],
+      "priorities": {
+        "count": 596,
+        "same": 289,
+        "near": 554,
+        "higher": 164,
+        "lower": 143
+      },
+      "outages": [
+        {
+          "threshold": 0.5,
+          "raised": 3,
+          "right": 3,
+          "real": 79
+        },
+        {
+          "threshold": 0.6,
+          "raised": 3,
+          "right": 3,
+          "real": 79
+        },
+        {
+          "threshold": 0.7,
+          "raised": 2,
+          "right": 2,
+          "real": 79
+        },
+        {
+          "threshold": 0.8,
+          "raised": 0,
+          "right": 0,
+          "real": 79
+        },
+        {
+          "threshold": 0.9,
+          "raised": 0,
+          "right": 0,
+          "real": 79
+        }
+      ]
+    },
+    {
+      "model": "StrandsAgents/strands-decider-E2B-gemma4-v2-2611",
+      "input": "original",
+      "reports": {
+        "calibration": 451,
+        "eval": 596
+      },
+      "overall": {
+        "layer": {
+          "count": 596,
+          "accuracy": 0.6610738255033557,
+          "ece": 0.16114882550335577
+        },
+        "service": {
+          "count": 596,
+          "accuracy": 0.6191275167785235,
+          "ece": 0.09903003355704695
+        },
+        "severity": {
+          "count": 596,
+          "accuracy": 0.6057046979865772,
+          "ece": 0.04014228187919485
+        },
+        "complete": {
+          "count": 596,
+          "accuracy": 0.8036912751677853,
+          "ece": 0.04634479865771806,
+          "auc": 0.9935933475412837
+        },
+        "blocked": {
+          "count": 596,
+          "accuracy": 0.8053691275167785,
+          "ece": 0.040048657718121064,
+          "auc": 0.9849054454317612
+        }
+      },
+      "byLanguage": {
+        "es": {
+          "layer": {
+            "count": 353,
+            "accuracy": 0.6742209631728046,
+            "ece": 0.17490538243626055
+          },
+          "service": {
+            "count": 353,
+            "accuracy": 0.6260623229461756,
+            "ece": 0.11857280453257793
+          },
+          "severity": {
+            "count": 353,
+            "accuracy": 0.6260623229461756,
+            "ece": 0.044986402266289
+          },
+          "complete": {
+            "count": 353,
+            "accuracy": 0.8413597733711048,
+            "ece": 0.09713314447592063,
+            "auc": 0.9957620498398563
+          },
+          "blocked": {
+            "count": 353,
+            "accuracy": 0.8045325779036827,
+            "ece": 0.049798016997167224,
+            "auc": 0.9836895941249754
+          }
+        },
+        "en": {
+          "layer": {
+            "count": 189,
+            "accuracy": 0.656084656084656,
+            "ece": 0.14893915343915345
+          },
+          "service": {
+            "count": 189,
+            "accuracy": 0.6084656084656085,
+            "ece": 0.08237830687830684
+          },
+          "severity": {
+            "count": 189,
+            "accuracy": 0.6031746031746031,
+            "ece": 0.05212857142857126
+          },
+          "complete": {
+            "count": 189,
+            "accuracy": 0.7566137566137566,
+            "ece": 0.05546878306878295,
+            "auc": 0.995409429280397
+          },
+          "blocked": {
+            "count": 189,
+            "accuracy": 0.8042328042328042,
+            "ece": 0.042046560846560825,
+            "auc": 0.9913366336633663
+          }
+        },
+        "pt": {
+          "layer": {
+            "count": 28,
+            "accuracy": 0.6785714285714286,
+            "ece": 0.1802
+          },
+          "service": {
+            "count": 28,
+            "accuracy": 0.5714285714285714,
+            "ece": 0.2340785714285714
+          },
+          "severity": {
+            "count": 28,
+            "accuracy": 0.42857142857142855,
+            "ece": 0.18812142857142858
+          },
+          "complete": {
+            "count": 28,
+            "accuracy": 0.75,
+            "ece": 0.15345,
+            "auc": 0.9947916666666666
+          },
+          "blocked": {
+            "count": 28,
+            "accuracy": 0.75,
+            "ece": 0.09481071428571432,
+            "auc": 0.9438775510204082
+          }
+        },
+        "fr": {
+          "layer": {
+            "count": 26,
+            "accuracy": 0.5,
+            "ece": 0.25934615384615384
+          },
+          "service": {
+            "count": 26,
+            "accuracy": 0.6538461538461539,
+            "ece": 0.19226923076923072
+          },
+          "severity": {
+            "count": 26,
+            "accuracy": 0.5384615384615384,
+            "ece": 0.19448076923076923
+          },
+          "complete": {
+            "count": 26,
+            "accuracy": 0.6923076923076923,
+            "ece": 0.24283461538461543,
+            "auc": 1
+          },
+          "blocked": {
+            "count": 26,
+            "accuracy": 0.8846153846153846,
+            "ece": 0.11016153846153852,
+            "auc": 0.9881656804733728
+          }
+        }
+      },
+      "byImage": {
+        "text only": {
+          "layer": {
+            "count": 1014,
+            "accuracy": 0.631163708086785,
+            "ece": 0.07086706114398424
+          },
+          "service": {
+            "count": 1014,
+            "accuracy": 0.636094674556213,
+            "ece": 0.07090719921104528
+          },
+          "severity": {
+            "count": 1014,
+            "accuracy": 0.5571992110453649,
+            "ece": 0.060146252465483274
+          },
+          "complete": {
+            "count": 1014,
+            "accuracy": 0.8067061143984221,
+            "ece": 0.04028806706114406,
+            "auc": 0.9916640328697851
+          },
+          "blocked": {
+            "count": 1014,
+            "accuracy": 0.8175542406311637,
+            "ece": 0.03824911242603561,
+            "auc": 0.9823922945345589
+          }
+        },
+        "with screenshot": {
+          "layer": {
+            "count": 33,
+            "accuracy": 0.7272727272727273,
+            "ece": 0.1999878787878788
+          },
+          "service": {
+            "count": 33,
+            "accuracy": 0.696969696969697,
+            "ece": 0.07723636363636366
+          },
+          "severity": {
+            "count": 33,
+            "accuracy": 0.5454545454545454,
+            "ece": 0.09750606060606061
+          },
+          "complete": {
+            "count": 33,
+            "accuracy": 0.9393939393939394,
+            "ece": 0.2697030303030304,
+            "auc": null
+          },
+          "blocked": {
+            "count": 33,
+            "accuracy": 0.7575757575757576,
+            "ece": 0.12291818181818177,
+            "auc": 0.9325396825396826
+          }
+        }
+      },
+      "curves": {
+        "layer": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6610738255033557,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.46308724832214765,
+            "precision": 0.7898550724637681,
+            "count": 276
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.32046979865771813,
+            "precision": 0.7277486910994765,
+            "count": 191
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.18624161073825504,
+            "precision": 0.7117117117117117,
+            "count": 111
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.087248322147651,
+            "precision": 0.8076923076923077,
+            "count": 52
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.05704697986577181,
+            "precision": 1,
+            "count": 34
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.040268456375838924,
+            "precision": 1,
+            "count": 24
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.0050335570469798654,
+            "precision": 1,
+            "count": 3
+          }
+        ],
+        "service": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6191275167785235,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.6862416107382551,
+            "precision": 0.7359413202933985,
+            "count": 409
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.5671140939597316,
+            "precision": 0.7928994082840237,
+            "count": 338
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.45805369127516776,
+            "precision": 0.7985347985347986,
+            "count": 273
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.2785234899328859,
+            "precision": 0.7771084337349398,
+            "count": 166
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.19966442953020133,
+            "precision": 0.7815126050420168,
+            "count": 119
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.14093959731543623,
+            "precision": 0.8452380952380952,
+            "count": 84
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.05536912751677853,
+            "precision": 0.8787878787878788,
+            "count": 33
+          }
+        ],
+        "severity": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.6057046979865772,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 0.8825503355704698,
+            "precision": 0.6102661596958175,
+            "count": 526
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.4429530201342282,
+            "precision": 0.6893939393939394,
+            "count": 264
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.04530201342281879,
+            "precision": 0.8148148148148148,
+            "count": 27
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.0050335570469798654,
+            "precision": 1,
+            "count": 3
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0,
+            "precision": null,
+            "count": 0
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0,
+            "precision": null,
+            "count": 0
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0,
+            "precision": null,
+            "count": 0
+          }
+        ],
+        "complete": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.8036912751677853,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 1,
+            "precision": 0.8036912751677853,
+            "count": 596
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.825503355704698,
+            "precision": 0.8597560975609756,
+            "count": 492
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.6409395973154363,
+            "precision": 0.9057591623036649,
+            "count": 382
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.44966442953020136,
+            "precision": 0.9514925373134329,
+            "count": 268
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.33053691275167785,
+            "precision": 0.9847715736040609,
+            "count": 197
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.20469798657718122,
+            "precision": 1,
+            "count": 122
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.08221476510067115,
+            "precision": 1,
+            "count": 49
+          }
+        ],
+        "blocked": [
+          {
+            "threshold": 0,
+            "coverage": 1,
+            "precision": 0.8053691275167785,
+            "count": 596
+          },
+          {
+            "threshold": 0.5,
+            "coverage": 1,
+            "precision": 0.8053691275167785,
+            "count": 596
+          },
+          {
+            "threshold": 0.6,
+            "coverage": 0.8422818791946308,
+            "precision": 0.848605577689243,
+            "count": 502
+          },
+          {
+            "threshold": 0.7,
+            "coverage": 0.6795302013422819,
+            "precision": 0.8765432098765432,
+            "count": 405
+          },
+          {
+            "threshold": 0.8,
+            "coverage": 0.5285234899328859,
+            "precision": 0.9174603174603174,
+            "count": 315
+          },
+          {
+            "threshold": 0.85,
+            "coverage": 0.4664429530201342,
+            "precision": 0.9460431654676259,
+            "count": 278
+          },
+          {
+            "threshold": 0.9,
+            "coverage": 0.38926174496644295,
+            "precision": 0.9741379310344828,
+            "count": 232
+          },
+          {
+            "threshold": 0.95,
+            "coverage": 0.23825503355704697,
+            "precision": 0.9929577464788732,
+            "count": 142
+          }
+        ]
+      },
+      "suggestions": [
+        {
+          "question": "layer",
+          "threshold": 0.59,
+          "calibration": {
+            "threshold": 0.59,
+            "coverage": 0.3991130820399113,
+            "precision": 0.9055555555555556,
+            "count": 180
+          },
+          "evaluation": {
+            "threshold": 0.59,
+            "coverage": 0.337248322147651,
+            "precision": 0.736318407960199,
+            "count": 201
+          }
+        },
+        {
+          "question": "service",
+          "threshold": 0.64,
+          "calibration": {
+            "threshold": 0.64,
+            "coverage": 0.4678492239467849,
+            "precision": 0.9052132701421801,
+            "count": 211
+          },
+          "evaluation": {
+            "threshold": 0.64,
+            "coverage": 0.5151006711409396,
+            "precision": 0.8013029315960912,
+            "count": 307
+          }
+        },
+        {
+          "question": "severity",
+          "threshold": 0.65,
+          "calibration": {
+            "threshold": 0.65,
+            "coverage": 0.07317073170731707,
+            "precision": 0.9090909090909091,
+            "count": 33
+          },
+          "evaluation": {
+            "threshold": 0.65,
+            "coverage": 0.13087248322147652,
+            "precision": 0.8205128205128205,
+            "count": 78
+          }
+        },
+        {
+          "question": "complete",
+          "threshold": 0.15,
+          "calibration": {
+            "threshold": 0.15,
+            "coverage": 0.7184035476718403,
+            "precision": 0.9135802469135802,
+            "count": 324
+          },
+          "evaluation": {
+            "threshold": 0.15,
+            "coverage": 0.7281879194630873,
+            "precision": 0.9354838709677419,
+            "count": 434
+          }
+        },
+        {
+          "question": "blocked",
+          "threshold": 0.77,
+          "calibration": {
+            "threshold": 0.77,
+            "coverage": 0.5609756097560976,
+            "precision": 0.9051383399209486,
+            "count": 253
+          },
+          "evaluation": {
+            "threshold": 0.77,
+            "coverage": 0.47651006711409394,
+            "precision": 0.8908450704225352,
+            "count": 284
+          }
+        }
+      ],
+      "priorities": {
+        "count": 596,
+        "same": 277,
+        "near": 556,
+        "higher": 147,
+        "lower": 172
+      },
+      "outages": [
+        {
+          "threshold": 0.5,
+          "raised": 4,
+          "right": 4,
+          "real": 79
+        },
+        {
+          "threshold": 0.6,
+          "raised": 4,
+          "right": 4,
+          "real": 79
+        },
+        {
+          "threshold": 0.7,
+          "raised": 2,
+          "right": 2,
+          "real": 79
+        },
+        {
+          "threshold": 0.8,
+          "raised": 0,
+          "right": 0,
+          "real": 79
+        },
+        {
+          "threshold": 0.9,
+          "raised": 0,
+          "right": 0,
+          "real": 79
+        }
+      ]
+    }
+  ],
+  "bestInput": "translated",
+  "duplicates": {
+    "reports": 1026,
+    "groups": 286,
+    "samePairs": 10361,
+    "confirmed": {
+      "precision": 0.852484821227794,
+      "recall": 0.3658913232313483
+    },
+    "minSimilarity": 0.8,
+    "similar": {
+      "sameBug": 0.77019592703407,
+      "otherBug": 0.005026539195753728
+    }
+  }
+}
