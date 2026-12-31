@@ -11,7 +11,7 @@ const LAYER_CRITERIA: Record<Layer, string> = {
   database: "Data corruption, slow or failing queries, migrations, missing records",
   architecture: "Design problems spanning several services: race conditions, wrong contracts, missing idempotency",
   infrastructure: "Network, queues, third-party providers, configuration, deployment, certificates",
-  server_outage: "The service or site is completely down or unreachable",
+  server_outage: "The site or its server does not respond: nothing loads or every action fails, connection errors, 502 or 503",
   unknown: "There is not enough information to decide",
 };
 

@@ -100,7 +100,7 @@ const UrgencyConfigSchema = z.strictObject({
     .prefault({}),
   unknownServiceCriticality: criticality.default(3),
   /** From this confidence, a `server_outage` counts the highest criticality and propagation. */
-  serverOutageConfidence: ratio.default(0.7),
+  serverOutageConfidence: ratio.default(0.4),
 });
 export type UrgencyConfig = z.infer<typeof UrgencyConfigSchema>;
 

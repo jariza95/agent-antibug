@@ -143,7 +143,7 @@ P1 (score 72.2): critical severity (25.0) · checkout-api criticality 5/5 (25.0)
 Two rules adjust the sum:
 
 - Below "major" severity, the criticality of the service and the spread of its failure count less, so a cosmetic problem does not rise just because of where it is.
-- A report classified as a server outage with a confidence of 0.7 or more counts the highest criticality and spread, even if no service was recognized.
+- A report classified as a server outage with a confidence of 0.4 or more counts the highest criticality and spread, even if no service was recognized.
 
 Weights, cutoffs and `serverOutageConfidence` are under `urgency` in the profile.
 

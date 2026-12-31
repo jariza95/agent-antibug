@@ -276,3 +276,19 @@ What it took:
 - Gemma 4 garbled 27 of the first 237 summaries when asked through a tool call. With JSON text, none in 113 checks.
 - Gemma calls cost about US$0.30 in all.
 - The free Gemini tier allows 1,000 embeddings a day, fewer than the reports of one run.
+
+## 14. Detecting server outages (2026-12-31)
+
+The `server_outage` option of the layer question was "The service or site is completely down or unreachable". The Decider chose `infrastructure` for half of the real outages. Three yes/no questions and a new wording of the option were tried on the 1,050 reports, with the Decider on the GPU. The new wording, now in use, is "The site or its server does not respond: nothing loads or every action fails, connection errors, 502 or 503".
+
+| 599 reports of the evaluation block (50 outages; 79 in all) | Before | After |
+|---|---|---|
+| Real outages whose chosen layer is `server_outage` (all 79) | 32 | 76 |
+| Accuracy of `layer` | 65 % | 68 % |
+| Priority the same as with the labels | 49 % | 56 % |
+
+`urgency.serverOutageConfidence` went from 0.7 to **0.4**, chosen on the calibration block: there it takes 22 of 29 outages with 1 false alarm, and on the evaluation block 49 of 50 with none. With the old wording and 0.7, 2 of 79 counted as outages.
+
+- `infrastructure` lost a little: 96 of 170 right, against 103. `frontend`, `database` and `architecture` lost 3 or 4 reports each, and `backend` gained 10.
+- A report whose chosen layer is `server_outage` pages whatever the confidence: 15 of the 968 other reports did.
+- The dataset has only two outages (the site and the API down), and the wording was written after reading them. Real traffic may do worse.

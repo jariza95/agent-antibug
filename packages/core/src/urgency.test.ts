@@ -107,8 +107,8 @@ describe("computeUrgency", () => {
   it("counts a server outage as P0 even if no service was recognized", () => {
     const down: UrgencyInput = { ...nothing, severity: { level: 3, label: "critical" }, blocked: [1], reportCount: 1 };
     expect(computeUrgency(down, profile).priority).toBe("P2");
-    expect(computeUrgency({ ...down, outageConfidence: 0.69 }, profile).priority).toBe("P2");
-    const outage = computeUrgency({ ...down, outageConfidence: 0.7 }, profile);
+    expect(computeUrgency({ ...down, outageConfidence: 0.39 }, profile).priority).toBe("P2");
+    const outage = computeUrgency({ ...down, outageConfidence: 0.4 }, profile);
     expect(outage).toMatchObject({ score: 77.9, priority: "P0" });
     expect(outage.explanation).toContain("Server outage: criticality and propagation counted in full.");
   });

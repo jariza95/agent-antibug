@@ -376,7 +376,7 @@
           "maximum": 5
         },
         "serverOutageConfidence": {
-          "default": 0.7,
+          "default": 0.4,
           "type": "number",
           "minimum": 0,
           "maximum": 1
