@@ -358,6 +358,8 @@ LLM_EMBED_MODEL=openai/text-embedding-3-small
 
 The default is Google Gemini, which has a free tier for development with synthetic data. [`deploy/.env.example`](deploy/.env.example) shows other providers, local models and how to use a different one for vision or embeddings.
 
+Antibug asks for structured answers as tool calls. Some models garble them: with `LLM_STRUCTURED_OUTPUT=json` it asks for JSON text instead. Gemma 4 on Amazon Bedrock needs it: in a test on 40 reports, one of each 40 answers was still garbled or cut short with tool calls, and none with JSON.
+
 ## Deployment with Docker Compose
 
 > CI validates the Compose configuration but does not start it.

@@ -111,6 +111,8 @@ services:
       <<: *app-env
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
       LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}
+      # "json" for models whose tool calls come out garbled.
+      LLM_STRUCTURED_OUTPUT: ${LLM_STRUCTURED_OUTPUT:-}
       PRESIDIO_ANALYZER_URL: http://presidio-analyzer:3000
       PRESIDIO_ANONYMIZER_URL: http://presidio-anonymizer:3000
       # Downloads the files of Slack messages and replies in their threads.
