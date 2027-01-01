@@ -40,7 +40,7 @@ export function triageQuestions(profile: SystemProfile): TriageQuestions {
     },
     service: {
       type: "choice",
-      instructions: "Which service is most likely affected?",
+      instructions: "Which service would a developer have to fix to solve the problem in user_report?",
       criteria: { ...services, unknown: "None of the services above, or not enough information" },
     },
     severity: { type: "score", instructions: "How severe is the impact on the user?", levels: [...SEVERITY_LEVELS] },

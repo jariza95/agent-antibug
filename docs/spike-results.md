@@ -309,3 +309,20 @@ The grouping of the evaluation was then repeated with several thresholds and sim
 - Inside each block on its own, precision is 95 to 99 % with the new setting; many wrong joins are between similar bugs of the two blocks, such as the site down and the API down.
 - The knowledge base asks the same question. `thresholds.knownIssue` (0.5) and `kb.minSimilarity` (0.82) were not measured there.
 - The dataset has about 8 reports for each bug; real traffic will differ.
+
+## 16. Choosing the service (2026-12-31)
+
+The Decider was asked "Which service is most likely affected?" and blamed the web storefront for many reports that do not say what fails. Eight other wordings were tried, and the one chosen on the calibration block is "Which service would a developer have to fix to solve the problem in user_report?".
+
+| Right service | Calibration (451) | Evaluation (599) |
+|---|---|---|
+| Before | 67 % | 62 % |
+| **Now** | **79 %** | **69 %** |
+| Reports labelled `unknown`, before and now | 33 % → 79 % | 29 % → 86 % |
+| Reports of a named service, before and now | 78 % → 79 % | 68 % → 66 % |
+| The right service among the three most likely, now | 97 % | 92 % |
+
+- The gain is in the vague reports. When the report is about one service, the accuracy is about the same.
+- Fewer vague reports go to the storefront, which is more critical than an unknown service, so the priority is the same as with the labels in 54 % of the evaluation block, against 56 %.
+- Also tried: describing each service with its layer and what it calls, another description of `unknown`, and weighing each service by the answer about the layer. Weighing by the layer helped on the calibration block only.
+- Gemma 4 26B, asked to choose the service from the same list, was right in 67 % and 61 %. The report often does not say which service fails: a declined card can be the checkout or the payment provider.
