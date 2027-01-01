@@ -274,7 +274,7 @@ To try it locally, `deploy/docker-compose.spike.yml` has a test mail server; its
 
 ## Duplicates
 
-Reports of the same bug end up in one incident, whatever their channel or language. The symptom and error messages are turned into an embedding and compared with the open incidents of the last `dedup.windowHours` (72). Those with a similarity of `dedup.minSimilarity` (0.8) or more are shown to the Decider, and the report joins the most likely one above `thresholds.dedup` (0.5).
+Reports of the same bug end up in one incident, whatever their channel or language. The symptom and error messages are turned into an embedding and compared with the open incidents of the last `dedup.windowHours` (72). Those with a similarity of `dedup.minSimilarity` (0.75) or more are shown to the Decider, and the report joins the most likely one above `thresholds.dedup` (0.5).
 
 When a report joins:
 

@@ -27,7 +27,7 @@ export interface TriageQuestions extends Record<string, Question> {
 /** Asked once per candidate incident (R9.3). */
 export const dedupQuestion = (): Question => ({
   type: "noul",
-  instructions: "Do new_report and existing_incident describe the same bug, so that one fix would solve both?",
+  instructions: "Do new_report and existing_incident report the same problem?",
 });
 
 export function triageQuestions(profile: SystemProfile): TriageQuestions {

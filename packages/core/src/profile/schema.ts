@@ -160,7 +160,7 @@ export const SystemProfileSchema = z
     dedup: z
       .strictObject({
         windowHours: z.number().positive().default(72),
-        minSimilarity: ratio.default(0.8),
+        minSimilarity: ratio.default(0.75),
         maxCandidates: positiveInt.default(5),
       })
       .prefault({}),

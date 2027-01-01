@@ -292,3 +292,20 @@ The `server_outage` option of the layer question was "The service or site is com
 - `infrastructure` lost a little: 96 of 170 right, against 103. `frontend`, `database` and `architecture` lost 3 or 4 reports each, and `backend` gained 10.
 - A report whose chosen layer is `server_outage` pages whatever the confidence: 15 of the 968 other reports did.
 - The dataset has only two outages (the site and the API down), and the wording was written after reading them. Real traffic may do worse.
+
+## 15. Finding more duplicates (2026-12-31)
+
+The Decider was asked "Do new_report and existing_incident describe the same bug, so that one fix would solve both?", and said yes to about half of the pairs of reports of one bug. With "Do new_report and existing_incident report the same problem?" it says yes to 80 %, and to 3 to 4 % of the pairs of different bugs (400 pairs of each kind, in each block, with a similarity of 0.7 or more).
+
+The grouping of the evaluation was then repeated with several thresholds and similarities, on 1,026 reports of 132 bugs:
+
+| Question, `thresholds.dedup`, `dedup.minSimilarity` | Precision | Recall | Incidents |
+|---|---|---|---|
+| Before: same bug, 0.5, 0.8 | 85 % | 36 % | 290 |
+| **Now: same problem, 0.5, 0.75** | **87 %** | **57 %** | **143** |
+| Same problem, 0.3, 0.75 | 83 % | 67 % | 116 |
+
+- The setting chosen gains on both measures. A threshold of 0.3 finds more but joins more reports that are different bugs, which hides one of them.
+- Inside each block on its own, precision is 95 to 99 % with the new setting; many wrong joins are between similar bugs of the two blocks, such as the site down and the API down.
+- The knowledge base asks the same question. `thresholds.knownIssue` (0.5) and `kb.minSimilarity` (0.82) were not measured there.
+- The dataset has about 8 reports for each bug; real traffic will differ.

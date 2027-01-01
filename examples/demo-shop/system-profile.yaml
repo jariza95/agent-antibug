@@ -128,7 +128,7 @@ routing:
 
 images: { maxBytes: 10485760, maxCount: 5, maxDimension: 2048, allowExternalLlm: true, sendToDecider: true }
 followUp: { maxRounds: 2, timeoutHours: 24 }
-dedup: { windowHours: 72, minSimilarity: 0.80, maxCandidates: 5 }
+dedup: { windowHours: 72, minSimilarity: 0.75, maxCandidates: 5 }
 kb: { minSimilarity: 0.82 }
 observability: { windowMinutes: 60 }
 aiFix: { maxFiles: 5, maxTokens: 200000, maxMinutes: 15, cpus: 2, memoryMb: 4096 }
