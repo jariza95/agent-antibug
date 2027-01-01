@@ -173,3 +173,50 @@ export function buildCorrectionComment(input: {
   const labels = [`layer:${input.layer}`, `service:${input.serviceId}`, `priority:${input.urgency.priority}`].map((l) => l.slice(0, MAX_LABEL));
   return { marker, body: scrubSecrets(body), labels };
 }
+
+export interface PullRequestInput {
+  incidentId: string;
+  title: string;
+  issue: { repo: string; number: number };
+  /** Repository of the Pull Request. */
+  repo: string;
+  /** Written by the language model. */
+  reasoning: string;
+  risks: string[];
+  files: string[];
+  newTests: string[];
+}
+
+/**
+ * The text of a draft Pull Request of the fix agent (R12.5). What the model wrote goes in code
+ * blocks, so that it cannot mention people or close other issues. The closing line is the one that
+ * resolves the incident when somebody merges it (R14.1).
+ */
+export function buildPullRequest(input: PullRequestInput): { title: string; body: string; marker: string } {
+  const marker = `<!-- antibug:fix:${input.incidentId} -->`;
+  const same = input.issue.repo.toLowerCase() === input.repo.toLowerCase();
+  const section = (heading: string, content: string) => `## ${heading}\n\n${content}`;
+  const body = [
+    marker,
+    "**An AI wrote this change. Review it before marking it as ready.**",
+    `Fixes ${same ? "" : input.issue.repo}#${input.issue.number}`,
+    section("What was wrong and how it was fixed", codeBlock(input.reasoning || "No explanation was given.")),
+    ...(input.risks.length ? [section("Risks", codeBlock(list(input.risks)))] : []),
+    section("Files", codeBlock(input.files.join("\n"))),
+    section(
+      "Tests",
+      `The test command passed before the change. The new or changed tests fail without the fix and pass with it:\n\n${codeBlock(input.newTests.join("\n"))}`,
+    ),
+  ].join("\n\n");
+  const title = `fix: ${input.title.replace(/\s+/g, " ").trim()}`.slice(0, MAX_TITLE);
+  return { marker, title: scrubSecrets(title), body: scrubSecrets(body) };
+}
+
+/** Added to the issue when an attempt to fix it ends (R12.6). */
+export function buildFixComment(input: { attemptId: string; pullRequest?: string; reason: string }): CommentContent {
+  const marker = `<!-- antibug:fix-attempt:${input.attemptId} -->`;
+  const body = input.pullRequest
+    ? [marker, `A draft Pull Request with a fix was opened: ${input.pullRequest}`, "Review it before merging."]
+    : [marker, "The automatic fix did not produce a Pull Request. A person takes it from here.", codeBlock(input.reason)];
+  return { marker, body: scrubSecrets(body.join("\n\n")), labels: [] };
+}

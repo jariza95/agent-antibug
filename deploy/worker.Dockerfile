@@ -21,6 +21,7 @@ COPY --from=deps --chown=node:node /app/packages/channels ./packages/channels
 COPY --from=deps --chown=node:node /app/packages/core ./packages/core
 COPY --from=deps --chown=node:node /app/packages/db ./packages/db
 COPY --from=deps --chown=node:node /app/packages/decider ./packages/decider
+COPY --from=deps --chown=node:node /app/packages/fixer ./packages/fixer
 COPY --from=deps --chown=node:node /app/packages/integrations ./packages/integrations
 COPY --from=deps --chown=node:node /app/packages/pipeline ./packages/pipeline
 COPY --from=deps --chown=node:node /app/packages/worker ./packages/worker

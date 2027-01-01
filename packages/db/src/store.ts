@@ -27,6 +27,7 @@ import {
   attachments,
   auditLog,
   decisionsLog,
+  fixAttempts,
   followUps,
   incidentEvents,
   incidents,
@@ -161,6 +162,20 @@ export interface Knowledge {
 export interface PendingCorrection {
   correctionId: string;
   changes: string[];
+}
+
+/** What an attempt to fix an incident did (R12). */
+export interface FixRecord {
+  status: string;
+  diff: string;
+  filesTouched: string[];
+  newTests: string[];
+  reasoning: string;
+  risks: string[];
+  tokensUsed: number;
+  durationMs: number;
+  prUrl: string | null;
+  logsKey: string | null;
 }
 
 /** An incident as the actions that follow its creation need it. */
@@ -867,6 +882,43 @@ export class Store {
           };
         }),
     };
+  }
+
+  /** A new attempt to fix the incident, or `null` if there was one already: each gets one. */
+  async startFixAttempt(incidentId: string): Promise<string | null> {
+    return this.db.transaction(async (tx) => {
+      const [incident] = await tx.select({ id: incidents.id }).from(incidents).where(eq(incidents.id, incidentId)).for("update");
+      if (!incident) return null;
+      const [previous] = await tx.select({ id: fixAttempts.id }).from(fixAttempts).where(eq(fixAttempts.incidentId, incidentId)).limit(1);
+      if (previous) return null;
+      const id = uuid();
+      await tx.insert(fixAttempts).values({ id, incidentId, status: "running" });
+      await tx.insert(auditLog).values({ id: uuid(), actor: "fixer", action: "fix.started", target: incidentId });
+      return id;
+    });
+  }
+
+  async finishFixAttempt(id: string, record: FixRecord): Promise<void> {
+    await this.db.update(fixAttempts).set(record).where(eq(fixAttempts.id, id));
+  }
+
+  /** No Pull Request came out of the attempt: a person takes the incident (R7.8). */
+  async giveToPerson(incidentId: string, reason: string): Promise<void> {
+    const route: RoutingDecision = { route: "human", ruleId: "ai_fix_failed", explanation: reason.split("\n", 1)[0]!.slice(0, 300) };
+    await this.db.transaction(async (tx) => {
+      await tx.update(incidents).set({ route, updatedAt: new Date() }).where(eq(incidents.id, incidentId));
+      await tx.insert(incidentEvents).values({ id: uuid(), incidentId, type: "ai_fix_failed", after: route, actor: "fixer" });
+    });
+  }
+
+  /** Attempts a previous process left unfinished. Returns their incidents. */
+  async abandonRunningFixes(): Promise<string[]> {
+    const rows = await this.db
+      .update(fixAttempts)
+      .set({ status: "error" })
+      .where(eq(fixAttempts.status, "running"))
+      .returning({ incidentId: fixAttempts.incidentId });
+    return rows.map((r) => r.incidentId);
   }
 
   /** A joined report is now on the issue. */

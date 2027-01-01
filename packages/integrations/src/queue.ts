@@ -11,7 +11,7 @@ export const TRIAGE_QUEUE = "triage";
 export const DEAD_QUEUE = "dead";
 export const OUTBOX_QUEUE = "outbox";
 export const INCIDENT_QUEUE = "incidents";
-/** Consumed by the fix agent, which does not exist yet (Task 16). */
+/** Consumed by the `fixer` service, which only runs when the fix agent is set up. */
 export const FIX_QUEUE = "fix";
 
 /**
@@ -146,7 +146,8 @@ export class TriageQueue {
   }
 
   async fix(incidentId: string): Promise<void> {
-    await this.fixes.add("fix", { incidentId }, { jobId: incidentId });
+    // One attempt: it is costly, and what can be retried is retried inside it.
+    await this.fixes.add("fix", { incidentId }, { jobId: incidentId, attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 });
   }
 
   async close(): Promise<void> {

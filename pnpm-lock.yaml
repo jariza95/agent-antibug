@@ -233,7 +233,39 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/fixer: {}
+  packages/fixer:
+    dependencies:
+      '@antibug/core':
+        specifier: workspace:*
+        version: link:../core
+      '@antibug/integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@antibug/pipeline':
+        specifier: workspace:*
+        version: link:../pipeline
+      '@strands-agents/sdk':
+        specifier: 1.29.0
+        version: 1.29.0(@aws-sdk/client-s3@3.1197.0)(@modelcontextprotocol/client@2.5.0)(@opentelemetry/api@1.10.0)(@smithy/types@4.21.0)(openai@6.45.0(@aws-sdk/credential-provider-node@3.973.2)(@smithy/signature-v4@5.7.6)(zod@4.6.7))(zod@4.6.7)
+      diff:
+        specifier: 10.0.1
+        version: 10.0.1
+      dockerode:
+        specifier: 5.0.1
+        version: 5.0.1
+      tar-stream:
+        specifier: 3.3.0
+        version: 3.3.0(bare-buffer@3.7.4)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/dockerode':
+        specifier: 4.0.2
+        version: 4.0.2
+      '@types/tar-stream':
+        specifier: 3.1.5
+        version: 3.1.5
 
   packages/integrations:
     dependencies:
@@ -337,6 +369,9 @@ importers:
       '@antibug/decider':
         specifier: workspace:*
         version: link:../decider
+      '@antibug/fixer':
+        specifier: workspace:*
+        version: link:../fixer
       '@antibug/integrations':
         specifier: workspace:*
         version: link:../integrations
@@ -1519,6 +1554,9 @@ packages:
   '@types/ssh2@1.15.6':
     resolution: {integrity: sha512-oGdxhBqcRTwSTKFm+9EiKzkNVYRLEFkcW44lhguvBalGJbWfGnDt/ezwSUZc+SF9m9bMc3VyklNAtp7zICjS5w==}
 
+  '@types/tar-stream@3.1.5':
+    resolution: {integrity: sha512-zCUA6CSDw0t2cpQiZixpyzfubpeuVZmBr5wztvuCG4bhy7reX/9wGXdZxEzz2CjMFLQ32UPR/01jzUUSRJeCeQ==}
+
   '@typescript-eslint/eslint-plugin@8.76.0':
     resolution: {integrity: sha512-zZlTnZBaPtAuFcbFsFjUU5DcAj47rn4YH6I1gmIt9KqWYwsSjVDM6Sw/HlahpynfX/a2tTu3ybRCqUeuLMWS2g==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -1914,6 +1952,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
+
   docker-compose@1.5.0:
     resolution: {integrity: sha512-O+eD6c63+BJORUWddXA7uAlI6H1KLDPd/aS14k73nXYpFliM48C3xrrKB3sXsR1Fp/rHUZQe7+fJ+QA7+jepyw==}
     engines: {node: '>= 6.0.0'}
@@ -1925,6 +1966,10 @@ packages:
   dockerode@4.0.12:
     resolution: {integrity: sha512-/bCZd6KlGcjZO8Buqmi/vXuqEGVEZ0PNjx/biBNqJD3MhK9DmdiAuKxqfNhflgDESDIiBz3qF+0e55+CpnrUcw==}
     engines: {node: '>= 8.0'}
+
+  dockerode@5.0.1:
+    resolution: {integrity: sha512-avsq/xk4YPIrn0CgleX5bjT9Y8IT1p9PxrNQ++RBQ2WEyFfHCTDsT9kmyxz+H/axnjAwg8wJWEIuPGOUuNupiA==}
+    engines: {node: '>= 14.17'}
 
   drizzle-orm@0.45.4:
     resolution: {integrity: sha512-NiM1YZpJ2UxyeE67DpDDZ+Tsw4YLX3trSlkNT7Tm9eKoUNb1LvaAaQzXgYQsWs+AQ9TUmmwMmBOCXuqqxUWKKQ==}
@@ -4242,6 +4287,10 @@ snapshots:
     dependencies:
       '@types/node': 18.19.130
 
+  '@types/tar-stream@3.1.5':
+    dependencies:
+      '@types/node': 20.19.43
+
   '@typescript-eslint/eslint-plugin@8.76.0(@typescript-eslint/parser@8.76.0(eslint@10.17.0)(typescript@5.9.3))(eslint@10.17.0)(typescript@5.9.3)':
     dependencies:
       '@eslint-community/regexpp': 4.12.4
@@ -4655,6 +4704,8 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
+  diff@10.0.1: {}
+
   docker-compose@1.5.0:
     dependencies:
       yaml: 2.9.1
@@ -4677,6 +4728,17 @@ snapshots:
       protobufjs: 7.6.6
       tar-fs: 2.1.6
       uuid: 10.0.0
+    transitivePeerDependencies:
+      - supports-color
+
+  dockerode@5.0.1:
+    dependencies:
+      '@balena/dockerignore': 1.0.2
+      '@grpc/grpc-js': 1.14.7
+      '@grpc/proto-loader': 0.7.15
+      docker-modem: 5.0.7
+      protobufjs: 7.6.6
+      tar-fs: 2.1.6
     transitivePeerDependencies:
       - supports-color
 

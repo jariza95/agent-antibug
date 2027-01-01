@@ -107,11 +107,15 @@ describe("runIncidentActions", () => {
     expect(recorded).toEqual(["issue 5"]);
   });
 
-  it("also queues the fix for the AI", async () => {
+  it("also queues the fix for the AI, once there is an issue to link to", async () => {
     const { run, fixes, recorded } = setup("ai_fix");
     await run();
     expect(fixes).toEqual(["i1"]);
     expect(recorded).toEqual(["issue 5"]);
+
+    const without = setup("ai_fix", { noTracker: true });
+    await without.run();
+    expect(without.fixes).toEqual([]);
   });
 
   it("does not repeat what was already done", async () => {

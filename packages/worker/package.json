@@ -16,6 +16,7 @@
         "@antibug/core": "workspace:*",
         "@antibug/db": "workspace:*",
         "@antibug/decider": "workspace:*",
+        "@antibug/fixer": "workspace:*",
         "@antibug/integrations": "workspace:*",
         "@antibug/pipeline": "workspace:*",
         "bullmq": "6.9.3",

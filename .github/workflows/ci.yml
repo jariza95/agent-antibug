@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: docker compose config (cpu profile)
-        run: docker compose -f deploy/docker-compose.yml --profile cpu config --quiet
+        run: docker compose -f deploy/docker-compose.yml --profile cpu --profile fix config --quiet
       - name: docker compose config (gpu profile)
         run: docker compose -f deploy/docker-compose.yml --profile gpu config --quiet
 

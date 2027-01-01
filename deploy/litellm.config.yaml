@@ -10,12 +10,19 @@
 # Values are read from the container environment (`os.environ/NAME`). Keys are never written here.
 
 model_list:
-  # Generative work: translation, structured extraction and fix agent.
+  # Generative work: translation and structured extraction.
   - model_name: antibug-chat
     litellm_params:
       model: os.environ/LLM_CHAT_MODEL
       api_key: os.environ/LLM_CHAT_API_KEY
       api_base: os.environ/LLM_CHAT_API_BASE
+
+  # The fix agent. It writes code through tool calls; by default, the chat model.
+  - model_name: antibug-fix
+    litellm_params:
+      model: os.environ/LLM_FIX_MODEL
+      api_key: os.environ/LLM_FIX_API_KEY
+      api_base: os.environ/LLM_FIX_API_BASE
 
   # Screenshot description and OCR. Must accept images.
   - model_name: antibug-vision

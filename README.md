@@ -51,7 +51,7 @@ flowchart LR
 | Deduplication of reports into incidents | Done |
 | Production errors from Sentry | Done; not yet tried against real Sentry |
 | Resolved incidents: notices to reporters, knowledge base and regressions | Done; not yet tried against real GitHub |
-| Fix agent | Pending |
+| Fix agent: draft Pull Requests from a Docker sandbox | Done; tried on the demo shop, not yet against real GitHub |
 | Dashboard: incidents, review queue and failed reports | Done |
 | Corrections, metrics and evaluation from feedback | Done |
 | First published release | Pending |
@@ -240,7 +240,7 @@ Code decides who handles each incident; the first rule that matches wins, and th
 | Ask the reporter | The report is incomplete and there is a way to answer (Slack). |
 | Page | P0, a server outage or an infrastructure problem. An alert goes to `routing.pageChannel`. |
 | Person | Database or architecture, a failed step, missing information, confidence below `thresholds.aiFixConfidence`, P1, or a service without automatic fixes. |
-| AI fix | A confident frontend or backend problem, P2 to P4, in a service that allows it. The fix agent does not exist yet: the job is only queued. |
+| AI fix | A confident frontend or backend problem, P2 to P4, in a service that allows it. See [Fix agent](#fix-agent). |
 
 `routing.extraRules` in the profile can add rules that send to a person or page, never one that reaches the AI. Incidents with a confidence below `thresholds.reviewQueue` are marked for review.
 
@@ -248,7 +248,7 @@ Code decides who handles each incident; the first rule that matches wins, and th
 
 Every incident becomes an issue in the repository of its service, labeled `antibug`, `layer:…`, `service:…` and `priority:…`. It has the summary, steps, environment, what the screenshots show, and why it got its priority and route. Images and the original text are never sent, and everything taken from a report goes in code blocks, so it cannot mention people or embed links.
 
-1. [Create a GitHub App](https://github.com/settings/apps/new) with the repository permissions **Issues: read and write** and **Metadata: read-only**, and install it in your repositories. To also [close the loop](#closing-the-loop), add **Pull requests: read-only** and the webhook described there; otherwise leave the webhook off.
+1. [Create a GitHub App](https://github.com/settings/apps/new) with the repository permissions **Issues: read and write** and **Metadata: read-only**, and install it in your repositories. To also [close the loop](#closing-the-loop), add **Pull requests: read-only** and the webhook described there; otherwise leave the webhook off. The [fix agent](#fix-agent) needs **Contents** and **Pull requests: read and write**.
 2. Generate a private key and set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` in `deploy/.env`, with the key in one line and `\n` for each line break.
 3. Set `repo.fullName` of each service in the profile, and approve it again.
 
@@ -256,6 +256,31 @@ Every incident becomes an issue in the repository of its service, labeled `antib
 - If GitHub fails, the incident waits as `sync_pending` and is tried again every 10 minutes. Rate limits are respected.
 - An alert names the owners by their GitHub handle; it does not mention them in Slack.
 - The issue links to `<project.dashboardUrl>/incidents/<id>`, the incident's page in the [dashboard](#dashboard).
+
+## Fix agent
+
+For an incident routed to the AI, the `fixer` service tries to fix the bug and opens a **draft** Pull Request. It is off by default. To turn it on:
+
+1. Give the GitHub App **Contents: read and write** and **Pull requests: read and write**.
+2. In the profile, set for each service `aiFix.enabled`, `image`, `setupCommand` and `testCommand`, and approve it again.
+3. Add `fix` to `COMPOSE_PROFILES` in `deploy/.env` (`COMPOSE_PROFILES=cpu,fix`). To use a code model, set `LLM_FIX_MODEL`.
+
+An attempt works like this:
+
+1. The repository is downloaded at the default branch into a Docker sandbox. `setupCommand` installs the dependencies, and the tests must already pass.
+2. An agent searches and reads the code, writes a test and changes the code, only under the paths of the service and within `aiFix.maxFiles`, `maxTokens` and `maxMinutes`.
+3. On a fresh copy, the new test has to fail without the change, and all the tests have to pass with it. Only then is the Pull Request opened, on an `antibug/` branch, with what was changed and why.
+4. Otherwise the reason is written on the issue and the incident goes to a person. Each incident gets one attempt.
+
+Antibug never pushes to the default branch, merges, or marks a Pull Request as ready. Merging it closes the issue and [resolves the incident](#closing-the-loop).
+
+**Before you turn it on:**
+
+- **Parts of your code are sent to the language model.** Secrets that Antibug recognizes are hidden first, but do not rely on it.
+- In the sandbox, code runs as a user without privileges or capabilities, with a read-only system, limits of CPU, memory and processes, and no credentials. **Only `setupCommand` has network access**, on the files as they are in your repository.
+- The `fixer` reaches Docker through a proxy that allows only some of its API. The proxy does not check what a request asks for, so **whoever controls the `fixer` controls the host**. Run it on a machine where that is acceptable.
+- Containers are not virtual machines. For repositories you do not trust, use a stronger isolation.
+- A passing test does not prove the fix is right. Review every Pull Request.
 
 ## Email
 
@@ -402,7 +427,7 @@ deploy/               Docker Compose and LiteLLM configuration
 docs/                 documentation
 ```
 
-`core`, `channels`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `eval`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
+`core`, `channels`, `decider`, `pipeline`, `integrations`, `db`, `api`, `worker`, `fixer`, `eval`, `cli` and `onboarding` have code. The other packages are empty or nearly empty for now.
 
 ## Contributing
 

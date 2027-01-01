@@ -64,7 +64,7 @@ interface RequestFailure {
 }
 
 /** Turns GitHub's two ways of saying "slow down" into one error. */
-function rateLimit(error: unknown): RateLimitedError | null {
+export function rateLimit(error: unknown): RateLimitedError | null {
   const { status, response } = error as RequestFailure;
   if (status !== 403 && status !== 429) return null;
   const headers = response?.headers ?? {};
@@ -75,26 +75,35 @@ function rateLimit(error: unknown): RateLimitedError | null {
   return new RateLimitedError(reset > 0 ? reset : DEFAULT_WAIT_MS);
 }
 
+/** The GitHub App, with the time limit and base address of the options. */
+export function githubApp(options: GitHubOptions): App {
+  const doFetch = options.fetch ?? fetch;
+  const Client = Octokit.defaults({
+    userAgent: "agent-antibug",
+    ...(options.baseUrl ? { baseUrl: options.baseUrl.replace(/\/+$/, "") } : {}),
+    request: {
+      fetch: (url: string | URL, init?: RequestInit) => doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }),
+    },
+  });
+  return new App({ appId: options.appId, privateKey: options.privateKey, Octokit: Client });
+}
+
+/** A client with the permissions of the installation in that repository. */
+export async function installationClient(app: App, owner: string, repo: string) {
+  const { data } = await app.octokit.request("GET /repos/{owner}/{repo}/installation", { owner, repo });
+  return app.getInstallationOctokit(data.id);
+}
+
 export class GitHubIssueTracker implements IssueTracker {
   private readonly app: App;
   private readonly labels = new Set<string>();
 
   constructor(options: GitHubOptions) {
-    const doFetch = options.fetch ?? fetch;
-    const Client = Octokit.defaults({
-      userAgent: "agent-antibug",
-      ...(options.baseUrl ? { baseUrl: options.baseUrl.replace(/\/+$/, "") } : {}),
-      request: {
-        fetch: (url: string | URL, init?: RequestInit) => doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }),
-      },
-    });
-    this.app = new App({ appId: options.appId, privateKey: options.privateKey, Octokit: Client });
+    this.app = githubApp(options);
   }
 
-  /** A client with the permissions of the installation in that repository. */
-  private async clientFor(owner: string, repo: string) {
-    const { data } = await this.app.octokit.request("GET /repos/{owner}/{repo}/installation", { owner, repo });
-    return this.app.getInstallationOctokit(data.id);
+  private clientFor(owner: string, repo: string) {
+    return installationClient(this.app, owner, repo);
   }
 
   private async ensureLabel(github: Awaited<ReturnType<GitHubIssueTracker["clientFor"]>>, fullName: string, name: string) {
@@ -207,11 +216,16 @@ export class GitHubIssueTracker implements IssueTracker {
 }
 
 /** `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY`; `null` if GitHub is not configured. */
-export function createIssueTracker(env: NodeJS.ProcessEnv): GitHubIssueTracker | null {
+export function githubOptions(env: NodeJS.ProcessEnv): GitHubOptions | null {
   const appId = env["GITHUB_APP_ID"];
   // In an env file the key fits in one line, with \n for the line breaks.
   const privateKey = env["GITHUB_APP_PRIVATE_KEY"]?.replace(/\\n/g, "\n");
   if (!appId && !privateKey) return null;
   if (!appId || !privateKey) throw new Error("set both GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY, or neither");
-  return new GitHubIssueTracker({ appId, privateKey, ...(env["GITHUB_API_URL"] ? { baseUrl: env["GITHUB_API_URL"] } : {}) });
+  return { appId, privateKey, ...(env["GITHUB_API_URL"] ? { baseUrl: env["GITHUB_API_URL"] } : {}) };
+}
+
+export function createIssueTracker(env: NodeJS.ProcessEnv): GitHubIssueTracker | null {
+  const options = githubOptions(env);
+  return options && new GitHubIssueTracker(options);
 }

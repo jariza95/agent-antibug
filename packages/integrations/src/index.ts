@@ -8,5 +8,6 @@ export * from "./config";
 export * from "./queue";
 export * from "./limits";
 export * from "./github/tracker";
+export * from "./github/code";
 export * from "./github/webhooks";
 export * from "./observability/sentry";

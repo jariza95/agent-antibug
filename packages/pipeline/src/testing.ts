@@ -11,8 +11,15 @@ export interface FakeCall {
   images: number;
 }
 
-/** A string is a text answer; an object is sent as the structured output tool call. */
+/**
+ * A string is a text answer; an object is sent as the structured output tool call, or as a call of
+ * the tool it names with `toolCall`.
+ */
 export type FakeReply = string | object;
+
+const TOOL = Symbol("tool");
+
+export const toolCall = (name: string, input: object): FakeReply => ({ [TOOL]: name, input });
 
 export class FakeLlm extends Model<BaseModelConfig> {
   readonly calls: FakeCall[] = [];
@@ -36,7 +43,13 @@ export class FakeLlm extends Model<BaseModelConfig> {
       images: messages[0]!.content.filter((block) => block.type === "imageBlock").length,
     };
     this.calls.push(call);
-    const reply = this.reply(call);
+    let reply = this.reply(call);
+    let name = call.tool;
+    if (typeof reply === "object" && TOOL in reply) {
+      const named = reply as { [TOOL]: string; input: object };
+      name = named[TOOL];
+      reply = named.input;
+    }
     yield { type: "modelMessageStartEvent", role: "assistant" };
     if (typeof reply === "string") {
       yield { type: "modelContentBlockStartEvent" };
@@ -44,7 +57,7 @@ export class FakeLlm extends Model<BaseModelConfig> {
     } else {
       yield {
         type: "modelContentBlockStartEvent",
-        start: { type: "toolUseStart", name: call.tool!, toolUseId: `call-${this.calls.length}` },
+        start: { type: "toolUseStart", name: name!, toolUseId: `call-${this.calls.length}` },
       };
       yield { type: "modelContentBlockDeltaEvent", delta: { type: "toolUseInputDelta", input: JSON.stringify(reply) } };
     }

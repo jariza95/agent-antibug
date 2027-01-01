@@ -37,17 +37,20 @@ export async function runIncidentActions(incidentId: string, profile: SystemProf
     }
   }
 
-  if (!resolved && incident.route.route === "ai_fix") await deps.queue.fix(incidentId);
-
+  // Without GitHub there is nowhere to open a Pull Request.
   if (!deps.tracker) return;
+  // The fix links to the issue, so it is queued once there is one.
+  const fix = !resolved && incident.route.route === "ai_fix";
   if (!incident.issue) {
     if (resolved) return;
     const issue = await deps.tracker.upsertIssue(buildIssue(incident, profile));
     const covered = [...incident.pending.map((p) => p.reportId), ...incident.corrections.map((c) => c.correctionId)];
     await deps.store.recordIssue(incidentId, issue, covered);
     deps.log("info", "issue created", { incidentId, repo: issue.repo, issue: issue.number });
+    if (fix) await deps.queue.fix(incidentId);
     return;
   }
+  if (fix) await deps.queue.fix(incidentId);
   for (const report of incident.pending) {
     const { urgency, reportCount } = incident;
     await deps.tracker.updateIssue(incident.issue, buildComment({ ...report, incidentId, urgency, reportCount }));

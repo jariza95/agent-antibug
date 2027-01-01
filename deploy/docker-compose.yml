@@ -159,6 +159,62 @@ services:
       - internal
       - egress # for an external Decider or data services
 
+  # The fix agent (R12), enabled by adding `fix` to COMPOSE_PROFILES. It needs the GitHub App.
+  # It is apart from the worker because it can start containers.
+  fixer:
+    profiles: ["fix"]
+    build:
+      context: ..
+      dockerfile: deploy/worker.Dockerfile
+    image: antibug/worker:${ANTIBUG_TAG:-latest}
+    command: ["node", "--import", "tsx", "packages/worker/src/fixer.ts"]
+    restart: unless-stopped
+    volumes:
+      - ${ANTIBUG_PROFILE_DIR:-./profile}:/app/profile:ro
+    environment:
+      <<: *app-env
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?define LITELLM_MASTER_KEY}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_API_URL: ${GITHUB_API_URL:-}
+      DOCKER_HOST: tcp://docker-proxy:2375
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      litellm:
+        condition: service_started
+      docker-proxy:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+      - docker
+      - egress # GitHub
+
+  # The Docker API for the fixer, reduced to containers, images, volumes and exec. It does not check
+  # what a request asks for: whoever can reach it can control the host, so only the fixer can.
+  docker-proxy:
+    profiles: ["fix"]
+    image: tecnativa/docker-socket-proxy:v0.4.1
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      VOLUMES: "1"
+      EXEC: "1"
+      POST: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker
+
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
@@ -229,6 +285,9 @@ services:
       LLM_VISION_MODEL: ${LLM_VISION_MODEL:-${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}}
       LLM_VISION_API_KEY: ${LLM_VISION_API_KEY:-${LLM_API_KEY:-}}
       LLM_VISION_API_BASE: ${LLM_VISION_API_BASE:-${LLM_API_BASE:-}}
+      LLM_FIX_MODEL: ${LLM_FIX_MODEL:-${LLM_CHAT_MODEL:-gemini/gemini-3.5-flash-lite}}
+      LLM_FIX_API_KEY: ${LLM_FIX_API_KEY:-${LLM_API_KEY:-}}
+      LLM_FIX_API_BASE: ${LLM_FIX_API_BASE:-${LLM_API_BASE:-}}
       LLM_EMBED_MODEL: ${LLM_EMBED_MODEL:-gemini/gemini-embedding-2}
       LLM_EMBED_API_KEY: ${LLM_EMBED_API_KEY:-${LLM_API_KEY:-}}
       LLM_EMBED_API_BASE: ${LLM_EMBED_API_BASE:-}
@@ -412,6 +471,8 @@ networks:
   internal:
     internal: true # no published ports and no internet access
   egress: {}
+  docker:
+    internal: true # only the fixer and the Docker socket proxy
 
 volumes:
   postgres-data:
